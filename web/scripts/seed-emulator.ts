@@ -101,11 +101,6 @@ async function main() {
       emailVerified: true,
     })
 
-    await auth.setCustomUserClaims(userRecord.uid, {
-      role: account.role,
-      status: account.status,
-    })
-
     await db.doc(`users/${userRecord.uid}`).set({
       role: account.role,
       status: account.status,

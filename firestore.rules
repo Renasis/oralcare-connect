@@ -2,13 +2,35 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // ----- users/{uid} -----
-    // Admin can read all user documents.
+    // Role and status are read from the caller's own users doc.
+    // No custom claims: the project is on the Spark plan with no server.
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function callerDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function callerData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function callerIsActive(role) {
+      return isSignedIn()
+        && callerDocExists()
+        && callerData().role == role
+        && callerData().status == "active";
+    }
+
     match /users/{uid} {
-      allow read: if request.auth != null && request.auth.token.role == "admin";
-      // Authenticated user can read their own document.
-      allow read: if request.auth != null && request.auth.uid == uid;
-      // Nobody may write (create/update) their own role or status, or any other field.
+      // Any signed-in user can read their own doc (how the app learns role/status).
+      // No users doc, or a non-active status, means no role access anywhere else.
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      // Only active admins can read other users' docs.
+      allow read: if callerIsActive("admin");
+      // Nobody may write to users docs (role/status changes are admin-only, added later).
       allow write: if false;
     }
 
