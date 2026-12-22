@@ -138,6 +138,9 @@ export default function App() {
         <ToastProvider>
           <BrowserRouter>
             <Routes>
+              <Route path="/" element={
+                <UnifiedRoot />
+              } />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/unauthorized" element={<UnauthorizedPage />} />
@@ -149,4 +152,14 @@ export default function App() {
       </AuthProvider>
     </BrandingProvider>
   )
+}
+
+function UnifiedRoot() {
+  const { user, loading } = useAuth()
+
+  if (loading) return null
+
+  if (!user) return <LoginPage />
+
+  return <ProtectedRoutes />
 }

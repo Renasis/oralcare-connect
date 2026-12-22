@@ -1,5 +1,6 @@
 import { useLocation, NavLink, Outlet } from "react-router-dom"
 import { useBranding } from "./branding"
+import { useEffect, useState } from "react"
 
 interface LayoutProps {
   role: "admin" | "staff" | "dentist"
@@ -16,6 +17,7 @@ export function Layout({ role, user, signOut }: LayoutProps) {
   const { systemName, logoData, shortName } = useBranding()
   const location = useLocation()
   const currentPath = location.pathname
+  const [sidebarOpen, setSidebarOpen] = useState(false)
 
   const baseNavItems = [
     { path: "/", label: "Dashboard" },
@@ -56,10 +58,30 @@ export function Layout({ role, user, signOut }: LayoutProps) {
 
   const roleLabel = role.charAt(0).toUpperCase() + role.slice(1)
 
+  useEffect(() => {
+    const label =
+      navItems.find((n) => n.path === currentPath)?.label ??
+      "Dashboard"
+    document.title = label ? `${label} · ${systemName}` : systemName
+  }, [currentPath, systemName, navItems])
+
   return (
     <div className="min-h-screen bg-background">
+      {/* Mobile backdrop */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/40 md:hidden"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
       {/* Sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-40 w-64 bg-surface border-r border-slate-200 md:translate-x-0">
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 w-64 bg-surface border-r border-slate-200 transform transition-transform duration-300 ease-in-out ${
+          sidebarOpen ? "translate-x-0" : "-translate-x-full"
+        } md:translate-x-0`}
+      >
         <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5">
           <div className="flex items-center gap-3">
             <img
@@ -79,6 +101,7 @@ export function Layout({ role, user, signOut }: LayoutProps) {
             <NavLink
               key={item.path}
               to={item.path}
+              onClick={() => setSidebarOpen(false)}
               className={({ isActive }) => `
                 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors
                 ${isActive
@@ -112,6 +135,16 @@ export function Layout({ role, user, signOut }: LayoutProps) {
         <header className="sticky top-0 z-20 h-16 bg-surface border-b border-slate-200 px-4 md:px-6">
           <div className="flex h-full items-center justify-between">
             <div className="flex items-center gap-4">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen((o) => !o)}
+                className="md:hidden p-2 rounded-lg text-muted hover:bg-slate-100 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                aria-label="Toggle sidebar"
+              >
+                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+              </button>
               <h1 className="text-sm font-semibold text-text">{roleLabel}</h1>
             </div>
             <div className="flex items-center gap-4">
