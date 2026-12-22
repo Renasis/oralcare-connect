@@ -1,40 +1,65 @@
-import { useState } from 'react'
-import { Outlet, NavLink, useLocation } from 'react-router-dom'
-import { useBranding } from './branding'
+import { useLocation, NavLink, Outlet } from "react-router-dom"
+import { useBranding } from "./branding"
 
-const navItems = [
-  { path: '/', label: 'Dashboard' },
-  { path: '/ui-preview', label: 'UI Preview' },
-] as const
+interface LayoutProps {
+  role: "admin" | "staff" | "dentist"
+  user: {
+    role: string
+    status: string
+    fullName?: string
+    email: string
+  }
+  signOut: () => Promise<void>
+}
 
-export function Layout() {
+export function Layout({ role, user, signOut }: LayoutProps) {
   const { systemName, logoData, shortName } = useBranding()
   const location = useLocation()
-  const [navOpen, setNavOpen] = useState(false)
-
   const currentPath = location.pathname
-  const currentItem = navItems.find((item) => currentPath === item.path)
+
+  const baseNavItems = [
+    { path: "/", label: "Dashboard" },
+  ] as const
+
+  const adminNavItems = [
+    { path: "/patients", label: "Patients" },
+    { path: "/services", label: "Services" },
+    { path: "/schedules", label: "Schedules & Blocks" },
+    { path: "/system-settings", label: "System Settings" },
+    { path: "/clinic-settings", label: "Clinic Settings" },
+    { path: "/staff-accounts", label: "Staff Accounts" },
+  ] as const
+
+  const staffNavItems = [
+    { path: "/appointments", label: "Appointments" },
+    { path: "/queue", label: "Queue" },
+  ] as const
+
+  const dentistNavItems = [
+    { path: "/schedule", label: "My Schedule" },
+  ] as const
+
+  const getNavItems = () => {
+    switch (role) {
+      case "admin":
+        return [...baseNavItems, ...adminNavItems]
+      case "staff":
+        return [...baseNavItems, ...staffNavItems]
+      case "dentist":
+        return [...baseNavItems, ...dentistNavItems]
+      default:
+        return baseNavItems
+    }
+  }
+
+  const navItems = getNavItems()
+
+  const roleLabel = role.charAt(0).toUpperCase() + role.slice(1)
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Sidebar backdrop (mobile) */}
-      {navOpen && (
-        <div
-          className="fixed inset-0 z-30 bg-black/30 md:hidden"
-          onClick={() => setNavOpen(false)}
-          aria-hidden="true"
-        />
-      )}
-
       {/* Sidebar */}
-      <aside
-        className={`
-          fixed inset-y-0 left-0 z-40 w-64 bg-surface border-r border-slate-200
-          transform transition-transform duration-200 ease-out
-          md:translate-x-0
-          ${navOpen ? 'translate-x-0' : '-translate-x-full'}
-        `}
-      >
+      <aside className="fixed inset-y-0 left-0 z-40 w-64 bg-surface border-r border-slate-200 md:translate-x-0">
         <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5">
           <div className="flex items-center gap-3">
             <img
@@ -57,8 +82,8 @@ export function Layout() {
               className={({ isActive }) => `
                 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors
                 ${isActive
-                  ? 'bg-primary/10 text-primary'
-                  : 'text-muted hover:bg-slate-100 hover:text-text'}
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted hover:bg-slate-100 hover:text-text"}
                 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent
               `}
             >
@@ -66,6 +91,19 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
+
+        <div className="p-4 border-t border-slate-200">
+          <button
+            type="button"
+            onClick={signOut}
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-muted hover:bg-slate-100 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+            </svg>
+            Sign out
+          </button>
+        </div>
       </aside>
 
       {/* Main content area */}
@@ -74,22 +112,13 @@ export function Layout() {
         <header className="sticky top-0 z-20 h-16 bg-surface border-b border-slate-200 px-4 md:px-6">
           <div className="flex h-full items-center justify-between">
             <div className="flex items-center gap-4">
-              <button
-                type="button"
-                className="md:hidden rounded-lg p-2 text-muted hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                onClick={() => setNavOpen(true)}
-                aria-label="Open navigation menu"
-                aria-expanded={navOpen}
-                aria-controls="sidebar"
-              >
-                <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-                </svg>
-              </button>
-              <h1 className="md:hidden text-sm font-semibold text-text">{systemName}</h1>
+              <h1 className="text-sm font-semibold text-text">{roleLabel}</h1>
             </div>
             <div className="flex items-center gap-4">
-              <span className="text-sm text-muted">{currentItem?.label ?? 'Dashboard'}</span>
+              <span className="text-sm text-muted">{user.fullName ?? user.email}</span>
+              <span className="text-sm text-muted">
+                {navItems.find((n) => n.path === currentPath)?.label ?? "Dashboard"}
+              </span>
             </div>
           </div>
         </header>
@@ -99,6 +128,15 @@ export function Layout() {
           <Outlet />
         </main>
       </div>
+    </div>
+  )
+}
+
+export function Home() {
+  return (
+    <div className="max-w-2xl">
+      <h2 className="text-xl font-semibold text-text">Welcome</h2>
+      <p className="mt-2 text-sm text-muted">Please sign in to access the system.</p>
     </div>
   )
 }
