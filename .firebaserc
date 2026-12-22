@@ -1,5 +1,8 @@
 {
   "projects": {
-    "default": "demo-oralcare"
-  }
+    "default": "demo-oralcare",
+    "cap": "capstone-9a677"
+  },
+  "targets": {},
+  "etags": {}
 }
