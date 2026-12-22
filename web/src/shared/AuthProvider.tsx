@@ -24,18 +24,23 @@ export interface AuthUser {
 interface AuthContextValue {
   user: AuthUser | null
   loading: boolean
+  notice: string | null
+  clearNotice: () => void
   signOut: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue>({
   user: null,
   loading: true,
+  notice: null,
+  clearNotice: () => {},
   signOut: async () => {},
 })
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [loading, setLoading] = useState(true)
+  const [notice, setNotice] = useState<string | null>(null)
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (authUser: User | null) => {
@@ -49,6 +54,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       getDoc(userRef).then((snap) => {
         if (snap.exists()) {
           const data = snap.data()
+          const status = data?.status ?? "pending"
+          if (status !== "active") {
+            const reason = status === "disabled" ? "disabled" : "pending"
+            setNotice(`Your account is ${reason}. Please contact an administrator.`)
+            signOutFirebase(auth)
+            setUser(null)
+            setLoading(false)
+            return
+          }
           setUser({
             uid: uid,
             email: authUser.email ?? "",
@@ -69,13 +83,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => unsubscribe()
   }, [])
 
+  const clearNotice = () => setNotice(null)
+
   const signOut = async () => {
     await signOutFirebase(auth)
     setUser(null)
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, signOut }}>
+    <AuthContext.Provider value={{ user, loading, notice, clearNotice, signOut }}>
       {children}
     </AuthContext.Provider>
   )

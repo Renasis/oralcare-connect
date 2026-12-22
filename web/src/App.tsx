@@ -155,11 +155,14 @@ export default function App() {
 }
 
 function UnifiedRoot() {
-  const { user, loading } = useAuth()
+  const { user, loading, notice } = useAuth()
 
   if (loading) return null
 
-  if (!user) return <LoginPage />
-
-  return <ProtectedRoutes />
+  return (
+    <>
+      {notice && <div className="mb-4 text-sm text-center text-danger">{notice}</div>}
+      {!user ? <LoginPage /> : <ProtectedRoutes />}
+    </>
+  )
 }
