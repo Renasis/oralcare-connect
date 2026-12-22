@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom"
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"
 import { signInWithEmailAndPassword } from "firebase/auth"
 import { sendPasswordResetEmail } from "firebase/auth"
 import { BrandingProvider } from "./shared/branding"
@@ -72,10 +72,10 @@ function ProtectedRoutes() {
   const access = checkAccess(user)
 
   if (access === "unauthorized") {
-    return <Route path="/unauthorized" element={<UnauthorizedPage />} />
+    return <Navigate to="/unauthorized" replace />
   }
   if (access === "patient-mobile") {
-    return <Route path="/patient-mobile" element={<PatientMobilePage />} />
+    return <Navigate to="/patient-mobile" replace />
   }
 
   return (

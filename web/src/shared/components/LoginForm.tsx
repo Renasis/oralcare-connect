@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react"
+import { useNavigate } from "react-router-dom"
 import { Button, Card, FormField, Input } from "../components"
 
 interface LoginFormProps {
@@ -11,6 +12,7 @@ export function LoginForm({ onLogin, onForgotPassword }: LoginFormProps) {
   const [password, setPassword] = useState("")
   const [error, setError] = useState("")
   const [submitting, setSubmitting] = useState(false)
+  const navigate = useNavigate()
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -22,6 +24,7 @@ export function LoginForm({ onLogin, onForgotPassword }: LoginFormProps) {
     setSubmitting(true)
     try {
       await onLogin(email, password)
+      navigate("/")
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign in failed.")
     } finally {
