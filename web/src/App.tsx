@@ -1,32 +1,50 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"
-import { signInWithEmailAndPassword } from "firebase/auth"
-import { sendPasswordResetEmail } from "firebase/auth"
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+  useNavigate,
+} from "react-router-dom"
+import { useEffect } from "react"
+import { signInWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth"
 import { BrandingProvider } from "./shared/branding"
 import { AuthProvider, useAuth } from "./shared/AuthProvider"
 import { ToastProvider } from "./shared/components/Toast"
 import { LoginForm } from "./shared/components/LoginForm"
 import { ForgotPasswordForm } from "./shared/components/ForgotPasswordForm"
 import { Layout } from "./shared/Layout"
+import { AdminGuard, StaffGuard, DentistGuard } from "./shared/guards"
+import { ErrorBoundary } from "./shared/ErrorBoundary"
+import { ErrorFallback } from "./shared/ErrorFallback"
 import { auth } from "./shared/firebase"
 
-function checkAccess(user: import("./shared/AuthProvider").AuthUser | null): "admin" | "staff" | "dentist" | "unauthorized" | "patient-mobile" {
-  if (!user) return "unauthorized"
-  if (user.status !== "active") return "unauthorized"
-  if (user.role === "patient") return "patient-mobile"
-  if (user.role === "admin") return "admin"
-  if (user.role === "staff") return "staff"
-  if (user.role === "dentist") return "dentist"
-  return "unauthorized"
-}
-
 function LoginPage() {
+  const { user, notice, clearNotice } = useAuth()
+  const navigate = useNavigate()
+
+  useEffect(() => {
+    if (user) {
+      navigate("/")
+    }
+  }, [user, navigate])
+
   return (
-    <LoginForm
-      onLogin={async (email: string, password: string) => {
-        await signInWithEmailAndPassword(auth, email, password)
-      }}
-      onForgotPassword={() => {}}
-    />
+    <div className="min-h-screen flex items-center justify-center p-8">
+      <div className="w-full max-w-md">
+        {notice && (
+          <div className="mb-4 text-sm text-center text-danger" role="alert">
+            {notice}
+          </div>
+        )}
+        <LoginForm
+          onLogin={async (email: string, password: string) => {
+            clearNotice()
+            await signInWithEmailAndPassword(auth, email, password)
+          }}
+          onForgotPassword={() => {}}
+        />
+      </div>
+    </div>
   )
 }
 
@@ -44,10 +62,12 @@ function ForgotPasswordPage() {
 function UnauthorizedPage() {
   return (
     <div className="min-h-screen flex items-center justify-center p-8 text-center">
-      <h2 className="mb-4 text-xl font-semibold text-danger">Not authorized</h2>
-      <p className="text-muted">
-        Your account is not active, or you do not have permission to view this page.
-      </p>
+      <div>
+        <h2 className="mb-4 text-xl font-semibold text-danger">Not authorized</h2>
+        <p className="text-muted">
+          Your account is not active, or you do not have permission to view this page.
+        </p>
+      </div>
     </div>
   )
 }
@@ -55,65 +75,46 @@ function UnauthorizedPage() {
 function PatientMobilePage() {
   return (
     <div className="min-h-screen flex items-center justify-center p-8 text-center">
-      <h2 className="mb-4 text-xl font-semibold text-text">Patient Portal</h2>
-      <p className="text-muted">
-        Use the Celestial Dental Clinic mobile app (Flutter) to manage your
-        appointments, view records, and receive notifications.
-      </p>
+      <div>
+        <h2 className="mb-4 text-xl font-semibold text-text">Patient Portal</h2>
+        <p className="text-muted">
+          Use the clinic's mobile app (Flutter) to manage your appointments, view
+          records, and receive notifications.
+        </p>
+      </div>
     </div>
   )
 }
 
-function ProtectedRoutes() {
-  const { user, loading, signOut } = useAuth()
-
-  if (loading) return null
-
-  const access = checkAccess(user)
-
-  if (access === "unauthorized") {
-    return <Navigate to="/unauthorized" replace />
-  }
-  if (access === "patient-mobile") {
-    return <Navigate to="/patient-mobile" replace />
-  }
-
+function NotFoundPage() {
   return (
-    <>
-      <Route
-        element={
-          <Layout role={access} user={user!} signOut={signOut} />
-        }
-      >
-        <Route index element={<DashboardPage role={access} />} />
-        {access === "admin" && (
-          <>
-            <Route path="patients" element={<PlaceholderPage title="Patient Management" />} />
-            <Route path="services" element={<PlaceholderPage title="Services" />} />
-            <Route path="schedules" element={<PlaceholderPage title="Schedules & Blocks" />} />
-            <Route path="system-settings" element={<PlaceholderPage title="System Settings" />} />
-            <Route path="clinic-settings" element={<PlaceholderPage title="Clinic Settings" />} />
-            <Route path="staff-accounts" element={<PlaceholderPage title="Staff Accounts" />} />
-          </>
-        )}
-        {access === "staff" && (
-          <>
-            <Route path="appointments" element={<PlaceholderPage title="Appointments" />} />
-            <Route path="queue" element={<PlaceholderPage title="Queue" />} />
-          </>
-        )}
-        {access === "dentist" && (
-          <>
-            <Route path="schedule" element={<PlaceholderPage title="My Schedule" />} />
-          </>
-        )}
-      </Route>
-    </>
+    <div className="min-h-screen flex items-center justify-center p-8 text-center">
+      <div>
+        <h2 className="mb-2 text-xl font-semibold text-danger">Page not found</h2>
+        <p className="text-muted">The page you are looking for does not exist.</p>
+      </div>
+    </div>
   )
 }
 
-function DashboardPage({ role }: { role: "admin" | "staff" | "dentist" }) {
-  const title = role === "admin" ? "Admin Dashboard" : role === "staff" ? "Staff Dashboard" : "Dentist Dashboard"
+function ProtectedLayout() {
+  const { user, loading, signOut } = useAuth()
+
+  if (loading) return null
+  if (!user) return <Navigate to="/login" replace />
+  if (user.status !== "active") return <Navigate to="/unauthorized" replace />
+  if (user.role !== "admin" && user.role !== "staff" && user.role !== "dentist") {
+    return <Navigate to="/patient-mobile" replace />
+  }
+
+  return <Layout role={user.role} user={user} signOut={signOut} />
+}
+
+function DashboardPage() {
+  const { user } = useAuth()
+  const role = user?.role
+  const title =
+    role === "admin" ? "Admin Dashboard" : role === "staff" ? "Staff Dashboard" : "Dentist Dashboard"
   return (
     <div className="max-w-2xl">
       <h2 className="text-xl font-semibold text-text">{title}</h2>
@@ -137,32 +138,95 @@ export default function App() {
       <AuthProvider>
         <ToastProvider>
           <BrowserRouter>
-            <Routes>
-              <Route path="/" element={
-                <UnifiedRoot />
-              } />
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-              <Route path="/unauthorized" element={<UnauthorizedPage />} />
-              <Route path="/patient-mobile" element={<PatientMobilePage />} />
-              <Route element={<ProtectedRoutes />} />
-            </Routes>
+            <ErrorBoundary fallback={<ErrorFallback />}>
+              <Routes>
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                <Route path="/unauthorized" element={<UnauthorizedPage />} />
+                <Route path="/patient-mobile" element={<PatientMobilePage />} />
+
+                <Route path="/" element={<ProtectedLayout />}>
+                  <Route index element={<DashboardPage />} />
+                  <Route
+                    path="patients"
+                    element={
+                      <AdminGuard>
+                        <PlaceholderPage title="Patient Management" />
+                      </AdminGuard>
+                    }
+                  />
+                  <Route
+                    path="services"
+                    element={
+                      <AdminGuard>
+                        <PlaceholderPage title="Services" />
+                      </AdminGuard>
+                    }
+                  />
+                  <Route
+                    path="schedules"
+                    element={
+                      <AdminGuard>
+                        <PlaceholderPage title="Schedules & Blocks" />
+                      </AdminGuard>
+                    }
+                  />
+                  <Route
+                    path="system-settings"
+                    element={
+                      <AdminGuard>
+                        <PlaceholderPage title="System Settings" />
+                      </AdminGuard>
+                    }
+                  />
+                  <Route
+                    path="clinic-settings"
+                    element={
+                      <AdminGuard>
+                        <PlaceholderPage title="Clinic Settings" />
+                      </AdminGuard>
+                    }
+                  />
+                  <Route
+                    path="staff-accounts"
+                    element={
+                      <AdminGuard>
+                        <PlaceholderPage title="Staff Accounts" />
+                      </AdminGuard>
+                    }
+                  />
+                  <Route
+                    path="appointments"
+                    element={
+                      <StaffGuard>
+                        <PlaceholderPage title="Appointments" />
+                      </StaffGuard>
+                    }
+                  />
+                  <Route
+                    path="queue"
+                    element={
+                      <StaffGuard>
+                        <PlaceholderPage title="Queue" />
+                      </StaffGuard>
+                    }
+                  />
+                  <Route
+                    path="schedule"
+                    element={
+                      <DentistGuard>
+                        <PlaceholderPage title="My Schedule" />
+                      </DentistGuard>
+                    }
+                  />
+                </Route>
+
+                <Route path="*" element={<NotFoundPage />} />
+              </Routes>
+            </ErrorBoundary>
           </BrowserRouter>
         </ToastProvider>
       </AuthProvider>
     </BrandingProvider>
-  )
-}
-
-function UnifiedRoot() {
-  const { user, loading, notice } = useAuth()
-
-  if (loading) return null
-
-  return (
-    <>
-      {notice && <div className="mb-4 text-sm text-center text-danger">{notice}</div>}
-      {!user ? <LoginPage /> : <ProtectedRoutes />}
-    </>
   )
 }
