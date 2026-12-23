@@ -153,3 +153,19 @@ test("unauthenticated user cannot access profile", async ({ page }) => {
   await page.goto("/profile")
   await expect(page).toHaveURL("/login", { timeout: 10000 })
 })
+
+test("admin changes system settings name and login page shows it", async ({ page }) => {
+  await page.goto("/login")
+  await page.fill("#login-email", "admin@example.test")
+  await page.fill("#login-password", "admin123")
+  await page.click('button[type="submit"]')
+  await expect(page.getByRole("heading", { name: "Admin Dashboard" })).toBeVisible({ timeout: 15000 })
+
+  await page.goto("/system-settings")
+  await page.fill("#system-name", "Bright Smiles Clinic")
+  await page.getByRole("button", { name: "Save changes" }).click()
+  await expect(page.getByText("System settings saved.")).toBeVisible({ timeout: 10000 })
+
+  await page.getByRole("button", { name: "Sign out" }).click()
+  await expect(page.getByRole("heading", { name: "Bright Smiles Clinic" })).toBeVisible({ timeout: 15000 })
+})

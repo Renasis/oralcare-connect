@@ -8,7 +8,7 @@ import {
 } from "react-router-dom"
 import { useEffect } from "react"
 import { signInWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth"
-import { BrandingProvider } from "./shared/branding"
+import { BrandingProvider, useBranding } from "./shared/branding"
 import { AuthProvider, useAuth } from "./shared/AuthProvider"
 import { ToastProvider } from "./shared/components/Toast"
 import { LoginForm } from "./shared/components/LoginForm"
@@ -20,9 +20,11 @@ import { ErrorFallback } from "./shared/ErrorFallback"
 import { auth } from "./shared/firebase"
 import AccountsPage from "./features/accounts/AccountsPage"
 import ProfilePage from "./features/accounts/ProfilePage"
+import SystemSettingsPage from "./features/system-settings/SystemSettingsPage"
 
 function LoginPage() {
   const { user, notice, clearNotice } = useAuth()
+  const { systemName, tagline, logoData } = useBranding()
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -34,6 +36,17 @@ function LoginPage() {
   return (
     <div className="min-h-screen flex items-center justify-center p-8">
       <div className="w-full max-w-md">
+        <div className="mb-6 flex flex-col items-center text-center">
+          <img
+            src={logoData}
+            alt={`${systemName} logo`}
+            className="mb-3 h-14 w-14 rounded-xl bg-primary"
+          />
+          <h1 className="text-xl font-semibold text-text">{systemName}</h1>
+          {tagline && (
+            <p className="mt-1 text-sm text-muted">{tagline}</p>
+          )}
+        </div>
         {notice && (
           <div className="mb-4 text-sm text-center text-danger" role="alert">
             {notice}
@@ -184,7 +197,7 @@ export default function App() {
                     path="system-settings"
                     element={
                       <AdminGuard>
-                        <PlaceholderPage title="System Settings" />
+                        <SystemSettingsPage />
                       </AdminGuard>
                     }
                   />

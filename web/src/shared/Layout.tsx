@@ -1,6 +1,6 @@
 import { useLocation, NavLink, Outlet } from "react-router-dom"
-import { useBranding } from "./branding"
-import { useEffect, useState } from "react"
+import { setLayoutOwnsTitle, useBranding } from "./branding"
+import { useEffect, useRef, useState } from "react"
 
 interface LayoutProps {
   role: "admin" | "staff" | "dentist" | "patient"
@@ -59,11 +59,22 @@ export function Layout({ role, user, signOut }: LayoutProps) {
 
   const roleLabel = role.charAt(0).toUpperCase() + role.slice(1)
 
+  const systemNameRef = useRef(systemName)
+  systemNameRef.current = systemName
+
+  useEffect(() => {
+    setLayoutOwnsTitle(true)
+    return () => {
+      setLayoutOwnsTitle(false)
+      document.title = systemNameRef.current
+    }
+  }, [])
+
   useEffect(() => {
     const label =
       navItems.find((n) => n.path === currentPath)?.label ??
       "Dashboard"
-    document.title = label ? `${label} · ${systemName}` : systemName
+    document.title = `${label} · ${systemName}`
   }, [currentPath, systemName, navItems])
 
   return (

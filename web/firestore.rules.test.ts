@@ -340,6 +340,23 @@ test("dentist cannot change own role or status, but can update fullName", async 
       const app = makeApp(staffUid)
       await assertFails(app.collection("system").get())
     })
+
+    test("admin cannot list system collection", async () => {
+      const app = makeApp(adminUid)
+      await assertFails(app.collection("system").get())
+    })
+
+    test("non-admin cannot delete system settings", async () => {
+      const staffApp = makeApp(staffUid)
+      await assertFails(staffApp.doc("system/settings").delete())
+      const patientApp = makeApp(patientUid)
+      await assertFails(patientApp.doc("system/settings").delete())
+    })
+
+    test("unauthenticated user cannot delete system settings", async () => {
+      const app = testEnv.unauthenticatedContext().firestore()
+      await assertFails(app.doc("system/settings").delete())
+    })
   })
 })
 
