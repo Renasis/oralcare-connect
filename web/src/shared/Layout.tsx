@@ -3,7 +3,7 @@ import { useBranding } from "./branding"
 import { useEffect, useState } from "react"
 
 interface LayoutProps {
-  role: "admin" | "staff" | "dentist"
+  role: "admin" | "staff" | "dentist" | "patient"
   user: {
     role: string
     status: string
@@ -21,6 +21,7 @@ export function Layout({ role, user, signOut }: LayoutProps) {
 
   const baseNavItems = [
     { path: "/", label: "Dashboard" },
+    { path: "/profile", label: "Profile" },
   ] as const
 
   const adminNavItems = [

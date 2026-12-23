@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { cn } from '@/lib/utils'
 
 export type ToastVariant = 'success' | 'warning' | 'danger' | 'info'
 
@@ -71,24 +72,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      <div className="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-sm">
+      <div className={cn('fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-sm')}>
         {toasts.map((toast) => (
           <div
             key={toast.id}
             role="status"
-            className={`
-              flex items-start justify-between gap-3 rounded-lg border border-slate-200
-              border-l-4 bg-surface px-4 py-3 shadow-md
-              ${variantClasses[toast.variant]}
-            `}
+            className={cn(
+              'flex items-start justify-between gap-3 rounded-lg border border-slate-200',
+              'border-l-4 bg-surface px-4 py-3 shadow-md',
+              variantClasses[toast.variant]
+            )}
           >
-            <p className={`text-sm font-medium ${variantText[toast.variant]}`}>
+            <p className={cn('text-sm font-medium', variantText[toast.variant])}>
               {toast.message}
             </p>
             <button
               type="button"
               aria-label="Dismiss notification"
-              className="text-muted hover:text-text focus:outline-none"
+              className={cn('text-muted hover:text-text focus:outline-none')}
               onClick={() => removeToast(toast.id)}
             >
               <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">

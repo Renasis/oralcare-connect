@@ -105,3 +105,51 @@ test("unknown address shows not found", async ({ page }) => {
   await page.goto("/does-not-exist")
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible({ timeout: 10000 })
 })
+
+test("admin can access profile", async ({ page }) => {
+  await page.goto("/login")
+  await page.fill("#login-email", "admin@example.test")
+  await page.fill("#login-password", "admin123")
+  await page.click('button[type="submit"]')
+  await expect(page.getByRole("heading", { name: "Admin Dashboard" })).toBeVisible({ timeout: 15000 })
+  await page.getByRole("link", { name: "Profile" }).click()
+  await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible({ timeout: 15000 })
+})
+
+test("staff can access profile", async ({ page }) => {
+  await page.goto("/login")
+  await page.fill("#login-email", "staff@example.test")
+  await page.fill("#login-password", "staff123")
+  await page.click('button[type="submit"]')
+  await expect(page.getByRole("heading", { name: "Staff Dashboard" })).toBeVisible({ timeout: 15000 })
+  await page.getByRole("link", { name: "Profile" }).click()
+  await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible({ timeout: 15000 })
+})
+
+test("dentist can access profile", async ({ page }) => {
+  await page.goto("/login")
+  await page.fill("#login-email", "dentist1@example.test")
+  await page.fill("#login-password", "dentist123")
+  await page.click('button[type="submit"]')
+  await expect(page.getByRole("heading", { name: "Dentist Dashboard" })).toBeVisible({ timeout: 15000 })
+  await page.getByRole("link", { name: "Profile" }).click()
+  await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible({ timeout: 15000 })
+})
+
+test("patient can access profile", async ({ page }) => {
+  await page.goto("/login")
+  await page.fill("#login-email", "patient@example.test")
+  await page.fill("#login-password", "patient123")
+  await page.click('button[type="submit"]')
+  await expect(page.getByRole("heading", { name: "Patient Portal" })).toBeVisible({ timeout: 15000 })
+  await page.evaluate(() => {
+    window.history.pushState({}, "", "/profile")
+    window.dispatchEvent(new PopStateEvent("popstate"))
+  })
+  await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible({ timeout: 15000 })
+})
+
+test("unauthenticated user cannot access profile", async ({ page }) => {
+  await page.goto("/profile")
+  await expect(page).toHaveURL("/login", { timeout: 10000 })
+})

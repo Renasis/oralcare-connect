@@ -24,14 +24,74 @@ service cloud.firestore {
         && callerData().status == "active";
     }
 
+    function callerIsAnyActive() {
+      return isSignedIn()
+        && callerDocExists()
+        && callerData().status == "active";
+    }
+
     match /users/{uid} {
       // Any signed-in user can read their own doc (how the app learns role/status).
-      // No users doc, or a non-active status, means no role access anywhere else.
+      // Disabled users can still read their own doc but nothing else.
       allow read: if isSignedIn() && request.auth.uid == uid;
       // Only active admins can read other users' docs.
       allow read: if callerIsActive("admin");
-      // Nobody may write to users docs (role/status changes are admin-only, added later).
-      allow write: if false;
+
+      // Only active admins can create staff or dentist account documents.
+      // Prevents self-assignment of admin role and arbitrary account creation.
+      allow create: if callerIsActive("admin")
+        && request.resource.data.role in ["staff", "dentist"]
+        && request.resource.data.status in ["active", "pending"]
+        && request.resource.data.fullName is string
+        && request.resource.data.email is string;
+
+      // Users may update only their own fullName and updatedAt.
+      // Role, status, email, and other fields are immutable by the user.
+      allow update: if isSignedIn() && request.auth.uid == uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["fullName", "updatedAt"]);
+
+      // Active admins may update another user's status and fullName, never role, never own account.
+      allow update: if callerIsActive("admin")
+        && request.auth.uid != uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "fullName", "updatedAt"]);
+
+      // No deletes.
+      allow delete: if false;
+    }
+
+    match /dentists/{uid} {
+      // Any active user can read dentist records.
+      allow read: if callerIsAnyActive();
+
+      // Only active admins can create dentist records.
+      allow create: if callerIsActive("admin")
+        && request.resource.data.displayName is string
+        && request.resource.data.specialties is list
+        && request.resource.data.active is bool;
+
+      // Only active admins can update dentist records.
+      allow update: if callerIsActive("admin")
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["displayName", "specialties", "active"]);
+
+      // No deletes.
+      allow delete: if false;
+    }
+
+    match /system/settings {
+      // Readable by everyone, including unauthenticated (login page needs it).
+      // Collection listing is denied — settings is a singleton document.
+      allow get: if true;
+      allow list: if false;
+
+      // Writable only by active administrators.
+      allow create, update: if callerIsActive("admin");
+
+      // No deletes — settings is a singleton that can be reset, not removed.
+      allow delete: if false;
     }
 
     // ----- all other collections: deny everything by default -----

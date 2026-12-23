@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { cn } from '@/lib/utils'
 
 export interface FormFieldProps {
   label: string
@@ -18,16 +19,29 @@ export function FormField({
   children,
 }: FormFieldProps) {
   return (
-    <div className="mb-4 text-left">
-      <label htmlFor={htmlFor} className="block mb-1.5 text-sm font-medium text-text">
+    <div className={cn('mb-4 text-left')}>
+      <label
+        htmlFor={htmlFor}
+        className={cn('block mb-1.5 text-sm font-medium text-text')}
+      >
         {label}
-        {required && <span className="text-danger"> *</span>}
+        {required && <span className={cn('ml-1 text-danger')}> *</span>}
       </label>
       {children}
       {error ? (
-        <p className="mt-1.5 text-sm text-danger">{error}</p>
+        <p
+          className={cn('mt-1.5 text-sm text-danger')}
+          id={htmlFor ? `${htmlFor}-error` : undefined}
+        >
+          {error}
+        </p>
       ) : hint ? (
-        <p className="mt-1.5 text-sm text-muted">{hint}</p>
+        <p
+          className={cn('mt-1.5 text-sm text-muted')}
+          id={htmlFor ? `${htmlFor}-hint` : undefined}
+        >
+          {hint}
+        </p>
       ) : null}
     </div>
   )

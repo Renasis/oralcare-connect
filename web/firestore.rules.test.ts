@@ -64,7 +64,11 @@ const dentist2Uid = "dentist2-uid"
 const patientUid = "patient-uid"
 const disabledUid = "disabled-uid" // staff, disabled
 const disabledAdminUid = "disabled-admin-uid" // admin, disabled
+const rejectedUid = "rejected-uid" // patient, rejected
 const noDocUid = "no-doc-uid" // signed in, no users doc at all
+const newStaffUid = "new-staff-uid" // uid for admin-created staff account
+const newDentistAccountUid = "new-dentist-account-uid" // uid for admin-created dentist account
+const newDentistRecordUid = "new-dentist-record-uid" // uid for dentist record in dentists collection
 
 const seedData: Record<string, Record<string, string>> = {
   [adminUid]: { role: "admin", status: "active", fullName: "Ada Admin", email: "admin@example.test" },
@@ -74,6 +78,7 @@ const seedData: Record<string, Record<string, string>> = {
   [patientUid]: { role: "patient", status: "active", fullName: "Paula Patient", email: "patient@example.test" },
   [disabledUid]: { role: "staff", status: "disabled", fullName: "Dee Disabled", email: "disabled@example.test" },
   [disabledAdminUid]: { role: "admin", status: "disabled", fullName: "Donna Disabled-Admin", email: "disabled-admin@example.test" },
+  [rejectedUid]: { role: "patient", status: "rejected", fullName: "Rex Rejected", email: "rejected@example.test" },
 }
 
 async function seedFirestore() {
@@ -81,6 +86,8 @@ async function seedFirestore() {
   for (const [uid, data] of Object.entries(seedData)) {
     batch.set(adminDb.doc(`users/${uid}`), { ...data, createdAt: new Date(), updatedAt: new Date() })
   }
+  batch.set(adminDb.doc(`dentists/${dentist1Uid}`), { displayName: "Dr. Dan", specialties: ["cleaning", "fillings"], active: true })
+  batch.set(adminDb.doc(`dentists/${dentist2Uid}`), { displayName: "Dr. Dara", specialties: ["orthodontics"], active: true })
   await batch.commit()
 }
 
@@ -198,16 +205,143 @@ describe("firestore.rules - users collection (roles from users doc, no custom cl
       await assertFails(app.doc(`users/${staffUid}`).update({ status: "disabled" }))
     })
 
-    test("dentist cannot write users doc", async () => {
-      const app = makeApp(dentist1Uid)
-      await assertFails(app.doc(`users/${dentist1Uid}`).set({ role: "dentist", status: "active" }))
+test("dentist cannot change own role or status, but can update fullName", async () => {
+    const app = makeApp(dentist1Uid)
+    await assertFails(app.doc(`users/${dentist1Uid}`).update({ role: "admin" }))
+    await assertFails(app.doc(`users/${dentist1Uid}`).update({ status: "disabled" }))
+    await assertSucceeds(app.doc(`users/${dentist1Uid}`).update({ fullName: "Hacker" }))
+  })
+
+  test("patient cannot write users doc", async () => {
+    const app = makeApp(patientUid)
+    await assertFails(app.doc(`users/${patientUid}`).update({ role: "admin" }))
+    await assertFails(app.doc(`users/${patientUid}`).update({ status: "disabled" }))
+  })
+
+  describe("system settings rules", () => {
+    beforeEach(seedFirestore)
+
+    test("unauthenticated user can read system settings", async () => {
+      const app = testEnv.unauthenticatedContext().firestore()
+      await assertSucceeds(app.doc("system/settings").get())
     })
 
-    test("patient cannot write users doc", async () => {
+    test("admin can write system settings", async () => {
+      const app = makeApp(adminUid)
+      await assertSucceeds(app.doc("system/settings").set({
+        systemName: "Test Clinic",
+        shortName: "TC",
+        tagline: "Test tagline",
+        logoData: "",
+        primaryColor: "#FF0000",
+        accentColor: "#00FF00",
+      }))
+    })
+
+    test("admin can update system settings", async () => {
+      const app = makeApp(adminUid)
+      await app.doc("system/settings").set({
+        systemName: "Test Clinic",
+        shortName: "TC",
+        tagline: "Test tagline",
+        logoData: "",
+        primaryColor: "#FF0000",
+        accentColor: "#00FF00",
+      })
+      await assertSucceeds(app.doc("system/settings").update({
+        systemName: "Updated Clinic",
+        updatedAt: new Date(),
+      }))
+    })
+
+    test("staff cannot write system settings", async () => {
+      const app = makeApp(staffUid)
+      await assertFails(app.doc("system/settings").set({
+        systemName: "Hacked Clinic",
+        shortName: "HC",
+        tagline: "",
+        logoData: "",
+        primaryColor: "#FF0000",
+        accentColor: "#00FF00",
+      }))
+    })
+
+    test("dentist cannot write system settings", async () => {
+      const app = makeApp(dentist1Uid)
+      await assertFails(app.doc("system/settings").set({
+        systemName: "Hacked Clinic",
+        shortName: "HC",
+        tagline: "",
+        logoData: "",
+        primaryColor: "#FF0000",
+        accentColor: "#00FF00",
+      }))
+    })
+
+    test("patient cannot write system settings", async () => {
       const app = makeApp(patientUid)
-      await assertFails(app.doc(`users/${patientUid}`).set({ role: "patient", status: "active" }))
+      await assertFails(app.doc("system/settings").set({
+        systemName: "Hacked Clinic",
+        shortName: "HC",
+        tagline: "",
+        logoData: "",
+        primaryColor: "#FF0000",
+        accentColor: "#00FF00",
+      }))
+    })
+
+    test("disabled admin cannot write system settings", async () => {
+      const app = makeApp(disabledAdminUid)
+      await assertFails(app.doc("system/settings").set({
+        systemName: "Hacked Clinic",
+        shortName: "HC",
+        tagline: "",
+        logoData: "",
+        primaryColor: "#FF0000",
+        accentColor: "#00FF00",
+      }))
+    })
+
+    test("rejected user cannot write system settings", async () => {
+      const app = makeApp(rejectedUid)
+      await assertFails(app.doc("system/settings").set({
+        systemName: "Hacked Clinic",
+        shortName: "HC",
+        tagline: "",
+        logoData: "",
+        primaryColor: "#FF0000",
+        accentColor: "#00FF00",
+      }))
+    })
+
+    test("unauthenticated user cannot write system settings", async () => {
+      const app = testEnv.unauthenticatedContext().firestore()
+      await assertFails(app.doc("system/settings").set({
+        systemName: "Hacked Clinic",
+        shortName: "HC",
+        tagline: "",
+        logoData: "",
+        primaryColor: "#FF0000",
+        accentColor: "#00FF00",
+      }))
+    })
+
+    test("delete denied for system settings", async () => {
+      const app = makeApp(adminUid)
+      await assertFails(app.doc("system/settings").delete())
+    })
+
+    test("unauthenticated user cannot list system collection", async () => {
+      const app = testEnv.unauthenticatedContext().firestore()
+      await assertFails(app.collection("system").get())
+    })
+
+    test("staff cannot list system collection", async () => {
+      const app = makeApp(staffUid)
+      await assertFails(app.collection("system").get())
     })
   })
+})
 
   describe("self-creation as admin or staff is refused (no users doc)", () => {
     beforeEach(seedFirestore)
@@ -244,6 +378,230 @@ describe("firestore.rules - users collection (roles from users doc, no custom cl
     test("staff cannot read appointments collection", async () => {
       const app = makeApp(staffUid)
       await assertFails(app.doc("appointments/some-id").get())
+    })
+  })
+
+  describe("account creation", () => {
+    beforeEach(seedFirestore)
+
+    test("admin can create staff account", async () => {
+      const app = makeApp(adminUid)
+      await assertSucceeds(app.doc(`users/${newStaffUid}`).set({
+        role: "staff",
+        status: "active",
+        fullName: "New Staff Member",
+        email: "new-staff@example.test",
+      }))
+    })
+
+    test("admin can create dentist account", async () => {
+      const app = makeApp(adminUid)
+      await assertSucceeds(app.doc(`users/${newDentistAccountUid}`).set({
+        role: "dentist",
+        status: "active",
+        fullName: "New Dentist",
+        email: "new-dentist@example.test",
+      }))
+    })
+
+    test("staff cannot create user doc", async () => {
+      const app = makeApp(staffUid)
+      await assertFails(app.doc(`users/${newStaffUid}`).set({
+        role: "staff",
+        status: "active",
+        fullName: "Evil Staff",
+        email: "evil-staff@example.test",
+      }))
+    })
+
+    test("dentist cannot create user doc", async () => {
+      const app = makeApp(dentist1Uid)
+      await assertFails(app.doc(`users/${newStaffUid}`).set({
+        role: "staff",
+        status: "active",
+        fullName: "Evil Dentist",
+        email: "evil-dentist@example.test",
+      }))
+    })
+
+    test("patient cannot create user doc", async () => {
+      const app = makeApp(patientUid)
+      await assertFails(app.doc(`users/${newStaffUid}`).set({
+        role: "staff",
+        status: "active",
+        fullName: "Evil Patient",
+        email: "evil-patient@example.test",
+      }))
+    })
+
+    test("user cannot assign themselves admin role", async () => {
+      const app = makeApp(staffUid)
+      await assertFails(app.doc(`users/${staffUid}`).set({
+        role: "admin",
+        status: "active",
+        fullName: "Evil",
+        email: "evil@example.test",
+      }))
+    })
+  })
+
+  describe("user profile updates", () => {
+    beforeEach(seedFirestore)
+
+    test("user can update own fullName", async () => {
+      const app = makeApp(staffUid)
+      await assertSucceeds(app.doc(`users/${staffUid}`).update({ fullName: "Updated Name" }))
+    })
+
+    test("user can update own updatedAt", async () => {
+      const app = makeApp(staffUid)
+      await assertSucceeds(app.doc(`users/${staffUid}`).update({ updatedAt: new Date() }))
+    })
+
+    test("user cannot change own email", async () => {
+      const app = makeApp(staffUid)
+      await assertFails(app.doc(`users/${staffUid}`).update({ email: "hacker@example.test" }))
+    })
+
+    test("user cannot change own createdAt", async () => {
+      const app = makeApp(staffUid)
+      await assertFails(app.doc(`users/${staffUid}`).update({ createdAt: new Date() }))
+    })
+  })
+
+  describe("admin account management", () => {
+    beforeEach(seedFirestore)
+
+    test("admin can disable another user's account", async () => {
+      const app = makeApp(adminUid)
+      await assertSucceeds(app.doc(`users/${staffUid}`).update({ status: "disabled", updatedAt: new Date() }))
+    })
+
+    test("admin can enable another user's account", async () => {
+      const app = makeApp(adminUid)
+      await assertSucceeds(app.doc(`users/${disabledUid}`).update({ status: "active", updatedAt: new Date() }))
+    })
+
+    test("admin cannot disable their own account", async () => {
+      const app = makeApp(adminUid)
+      await assertFails(app.doc(`users/${adminUid}`).update({ status: "disabled", updatedAt: new Date() }))
+    })
+
+    test("admin cannot change another user's role", async () => {
+      const app = makeApp(adminUid)
+      await assertFails(app.doc(`users/${staffUid}`).update({ role: "admin", updatedAt: new Date() }))
+    })
+  })
+
+  describe("rejected user access", () => {
+    beforeEach(seedFirestore)
+
+    test("rejected user cannot read another user's doc", async () => {
+      const app = makeApp(rejectedUid)
+      await assertFails(app.doc(`users/${adminUid}`).get())
+    })
+
+    test("rejected user cannot read dentist records", async () => {
+      const app = makeApp(rejectedUid)
+      await assertFails(app.doc(`dentists/${dentist1Uid}`).get())
+    })
+  })
+
+  describe("dentist records", () => {
+    beforeEach(seedFirestore)
+
+    test("active user can read dentist records", async () => {
+      const app = makeApp(staffUid)
+      await assertSucceeds(app.doc(`dentists/${dentist1Uid}`).get())
+    })
+
+    test("disabled user cannot read dentist records", async () => {
+      const app = makeApp(disabledUid)
+      await assertFails(app.doc(`dentists/${dentist1Uid}`).get())
+    })
+
+    test("admin can create dentist record", async () => {
+      const app = makeApp(adminUid)
+      await assertSucceeds(app.doc(`dentists/${newDentistRecordUid}`).set({
+        displayName: "Dr. New",
+        specialties: ["therapy"],
+        active: true,
+      }))
+    })
+
+    test("admin can update dentist record", async () => {
+      const app = makeApp(adminUid)
+      await assertSucceeds(app.doc(`dentists/${dentist1Uid}`).update({ displayName: "Dr. Updated" }))
+    })
+
+    test("staff cannot create dentist record", async () => {
+      const app = makeApp(staffUid)
+      await assertFails(app.doc(`dentists/${newDentistRecordUid}`).set({
+        displayName: "Dr. Evil",
+        specialties: ["x"],
+        active: true,
+      }))
+    })
+
+    test("dentist cannot create dentist record", async () => {
+      const app = makeApp(dentist1Uid)
+      await assertFails(app.doc(`dentists/${newDentistRecordUid}`).set({
+        displayName: "Dr. Evil",
+        specialties: ["x"],
+        active: true,
+      }))
+    })
+
+    test("patient cannot create dentist record", async () => {
+      const app = makeApp(patientUid)
+      await assertFails(app.doc(`dentists/${newDentistRecordUid}`).set({
+        displayName: "Dr. Evil",
+        specialties: ["x"],
+        active: true,
+      }))
+    })
+
+    test("invalid dentist fields are rejected", async () => {
+      const app = makeApp(adminUid)
+      await assertFails(app.doc(`dentists/${newDentistRecordUid}`).set({
+        displayName: "Dr. Evil",
+        specialties: "not-a-list",
+        active: true,
+      }))
+      await assertFails(app.doc(`dentists/${newDentistRecordUid}`).set({
+        displayName: "Dr. Evil",
+        specialties: ["x"],
+        active: "yes",
+      }))
+    })
+
+    test("delete denied for dentist records", async () => {
+      const app = makeApp(adminUid)
+      await assertFails(app.doc(`dentists/${dentist1Uid}`).delete())
+    })
+  })
+
+  describe("general security", () => {
+    beforeEach(seedFirestore)
+
+    test("unauthenticated access to users doc is denied", async () => {
+      const app = testEnv.unauthenticatedContext().firestore()
+      await assertFails(app.doc(`users/${adminUid}`).get())
+    })
+
+    test("unauthenticated access to dentists collection is denied", async () => {
+      const app = testEnv.unauthenticatedContext().firestore()
+      await assertFails(app.doc(`dentists/${dentist1Uid}`).get())
+    })
+
+    test("admin can list user account documents", async () => {
+      const app = makeApp(adminUid)
+      await assertSucceeds(app.collection(`users`).get())
+    })
+
+    test("disabled user cannot list user account documents", async () => {
+      const app = makeApp(disabledUid)
+      await assertFails(app.collection(`users`).get())
     })
   })
 })

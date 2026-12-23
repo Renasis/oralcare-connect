@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { cn } from '@/lib/utils'
 import { Empty } from './Empty'
 import { ErrorState } from './ErrorState'
 import { Loading } from './Loading'
@@ -27,7 +28,7 @@ export function Table<T>({
 }: TableProps<T>) {
   if (loading) {
     return (
-      <div className="w-full overflow-x-auto rounded-lg border border-slate-200 bg-surface p-5">
+      <div className={cn('w-full overflow-x-auto rounded-lg border border-slate-200 bg-surface p-5')}>
         <Loading label="Loading…" />
       </div>
     )
@@ -42,22 +43,22 @@ export function Table<T>({
   }
 
   return (
-    <div className="w-full overflow-x-auto rounded-lg border border-slate-200 bg-surface">
+    <div className={cn('w-full overflow-x-auto rounded-lg border border-slate-200 bg-surface')}>
       <table className="w-full">
-        <thead className="bg-slate-50">
+        <thead className={cn('bg-slate-50')}>
           <tr>
             {columns.map((col) => (
-              <th key={col.key} className="px-4 py-3 text-left text-xs font-semibold text-muted uppercase tracking-wider">
+              <th key={col.key} className={cn('px-4 py-3 text-left text-xs font-semibold text-muted uppercase tracking-wider')}>
                 {col.header}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100">
+        <tbody className={cn('divide-y divide-slate-100')}>
           {rows.map((row) => (
-            <tr key={rowKey(row)} className="hover:bg-slate-50">
+            <tr key={rowKey(row)} className={cn('hover:bg-slate-50')}>
               {columns.map((col) => (
-                <td key={col.key} className={`px-4 py-3 text-sm text-text ${col.className ?? ''}`}>
+                <td key={col.key} className={cn('px-4 py-3 text-sm text-text', col.className)}>
                   {col.render(row)}
                 </td>
               ))}

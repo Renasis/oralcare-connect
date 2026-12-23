@@ -4,6 +4,7 @@ import {
   Route,
   Navigate,
   useNavigate,
+  useLocation,
 } from "react-router-dom"
 import { useEffect } from "react"
 import { signInWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth"
@@ -17,6 +18,8 @@ import { AdminGuard, StaffGuard, DentistGuard } from "./shared/guards"
 import { ErrorBoundary } from "./shared/ErrorBoundary"
 import { ErrorFallback } from "./shared/ErrorFallback"
 import { auth } from "./shared/firebase"
+import AccountsPage from "./features/accounts/AccountsPage"
+import ProfilePage from "./features/accounts/ProfilePage"
 
 function LoginPage() {
   const { user, notice, clearNotice } = useAuth()
@@ -99,11 +102,17 @@ function NotFoundPage() {
 
 function ProtectedLayout() {
   const { user, loading, signOut } = useAuth()
+  const location = useLocation()
 
   if (loading) return null
   if (!user) return <Navigate to="/login" replace />
   if (user.status !== "active") return <Navigate to="/unauthorized" replace />
-  if (user.role !== "admin" && user.role !== "staff" && user.role !== "dentist") {
+  if (
+    user.role !== "admin" &&
+    user.role !== "staff" &&
+    user.role !== "dentist" &&
+    !(user.role === "patient" && location.pathname === "/profile")
+  ) {
     return <Navigate to="/patient-mobile" replace />
   }
 
@@ -191,10 +200,11 @@ export default function App() {
                     path="staff-accounts"
                     element={
                       <AdminGuard>
-                        <PlaceholderPage title="Staff Accounts" />
+                        <AccountsPage />
                       </AdminGuard>
                     }
                   />
+                  <Route path="profile" element={<ProfilePage />} />
                   <Route
                     path="appointments"
                     element={
