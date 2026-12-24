@@ -9,19 +9,12 @@ import {
   type DocumentData,
 } from "firebase/firestore"
 import {
-  initializeApp,
-  deleteApp,
-} from "firebase/app"
-import {
-  getAuth,
-  createUserWithEmailAndPassword,
-  sendPasswordResetEmail,
-  connectAuthEmulator,
   reauthenticateWithCredential,
   EmailAuthProvider,
   updatePassword,
 } from "firebase/auth"
-import { app, db, auth } from "@/shared/firebase"
+import { db, auth } from "@/shared/firebase"
+import { createAccountShared } from "@/shared/createAccount"
 import type {
   AccountRecord,
   CreateAccountInput,
@@ -42,18 +35,6 @@ function documentToAccountRecord(docRef: { id: string; data: () => DocumentData 
     createdAt: data.createdAt?.toDate?.() ?? new Date(),
     updatedAt: data.updatedAt?.toDate?.() ?? new Date(),
   }
-}
-
-function generateTemporaryPassword(length = 16): string {
-  const charset =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*"
-  const bytes = new Uint8Array(length)
-  crypto.getRandomValues(bytes)
-  let password = ""
-  for (let i = 0; i < length; i++) {
-    password += charset[bytes[i] % charset.length]
-  }
-  return password
 }
 
 function isStrongPassword(password: string): boolean {
@@ -111,97 +92,35 @@ export async function createAccount(input: CreateAccountInput): Promise<AccountR
     }
   }
 
-  let secondaryApp: ReturnType<typeof initializeApp> | null = null
+  let status: "active" | "pending" = "active"
+  if (input.role === "patient") {
+    status = "pending"
+  }
 
-  try {
-    const tempPassword = generateTemporaryPassword()
-
-    secondaryApp = initializeApp(app.options, `secondary-${Date.now()}`)
-    const secondaryAuth = getAuth(secondaryApp)
-
-    if (typeof window !== "undefined") {
-      connectAuthEmulator(secondaryAuth, "http://127.0.0.1:9099")
-    }
-
-    let userCredential
-    try {
-      userCredential = await createUserWithEmailAndPassword(
-        secondaryAuth,
-        input.email,
-        tempPassword,
-      )
-    } catch (err) {
-      if (err instanceof Error && err.message.includes("auth/email-already-in-use")) {
-        return {
-          success: false,
-          error: makeError("auth/email-already-in-use", "Email already registered."),
-        }
-      }
-      throw err
-    }
-
-    const { user } = userCredential
-    const batch = writeBatch(db)
-
-    const usersRef = doc(db, "users", user.uid)
-    batch.set(usersRef, {
-      role: input.role,
-      status: "active",
-      fullName: input.fullName,
-      email: input.email,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    })
-
-    if (input.role === "dentist") {
-      const dentistsRef = doc(db, "dentists", user.uid)
+  let extraWrites: ((batch: ReturnType<typeof writeBatch>, uid: string) => void) | undefined
+  if (input.role === "dentist") {
+    extraWrites = (
+      batch: ReturnType<typeof writeBatch>,
+      uid: string,
+    ) => {
+      const dentistsRef = doc(db, "dentists", uid)
       batch.set(dentistsRef, {
         displayName: input.fullName,
         specialties: input.specialties ?? [],
         active: true,
       })
     }
-
-    try {
-      await batch.commit()
-    } catch (writeErr) {
-      try {
-        await user.delete()
-      } catch {
-        // Best-effort cleanup; report the write error as primary
-      }
-      throw writeErr
-    }
-
-    try {
-      await sendPasswordResetEmail(secondaryAuth, input.email)
-    } catch {
-      // Account creation succeeded; email delivery failure is a partial failure,
-      // not a reason to delete the account. Report it accurately.
-      return {
-        success: true,
-        data: user.uid,
-      }
-    }
-
-    return { success: true, data: user.uid }
-  } catch (err) {
-    return {
-      success: false,
-      error: makeError(
-        err instanceof Error ? err.name : "unknown",
-        err instanceof Error ? err.message : "Failed to create account.",
-      ),
-    }
-  } finally {
-    if (secondaryApp) {
-      try {
-        await deleteApp(secondaryApp)
-      } catch {
-        // Best-effort cleanup
-      }
-    }
   }
+
+  const result = await createAccountShared({
+    email: input.email,
+    fullName: input.fullName,
+    role: input.role,
+    status,
+    extraWrites,
+  })
+
+  return result
 }
 
 export async function disableAccount(uid: string): Promise<AccountResult<void>> {

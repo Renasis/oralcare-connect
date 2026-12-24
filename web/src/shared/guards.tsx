@@ -24,3 +24,11 @@ export function DentistGuard({ children }: { children: React.ReactNode }) {
   }
   return children
 }
+
+export function StaffAdminGuard({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth()
+  if (!user || (user.role !== "admin" && user.role !== "staff")) {
+    return <Navigate to="/unauthorized" replace />
+  }
+  return children
+}

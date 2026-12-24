@@ -22,7 +22,7 @@ export interface DentistRecord {
 export interface CreateAccountInput {
   fullName: string
   email: string
-  role: "staff" | "dentist"
+  role: "staff" | "dentist" | "patient"
   specialties?: string[]
 }
 

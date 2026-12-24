@@ -34,14 +34,35 @@ service cloud.firestore {
       // Any signed-in user can read their own doc (how the app learns role/status).
       // Disabled users can still read their own doc but nothing else.
       allow read: if isSignedIn() && request.auth.uid == uid;
-      // Only active admins can read other users' docs.
+
+      // Only active admins can read any user's doc.
       allow read: if callerIsActive("admin");
+
+    // Active staff can read patient account docs (used by pending-patient views).
+    allow read: if callerIsActive("staff")
+      && resource.data.role == "patient";
 
       // Only active admins can create staff or dentist account documents.
       // Prevents self-assignment of admin role and arbitrary account creation.
       allow create: if callerIsActive("admin")
         && request.resource.data.role in ["staff", "dentist"]
         && request.resource.data.status in ["active", "pending"]
+        && request.resource.data.fullName is string
+        && request.resource.data.email is string;
+
+      // Active staff or admins can create patient account documents (role patient, status pending).
+      allow create: if callerIsAnyActive()
+        && request.resource.data.role == "patient"
+        && request.resource.data.status == "pending"
+        && request.resource.data.fullName is string
+        && request.resource.data.email is string;
+
+      // A signed-in user may create their OWN users doc only as a pending patient.
+      // Used by the patient app registration flow later.
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == "patient"
+        && request.resource.data.status == "pending"
         && request.resource.data.fullName is string
         && request.resource.data.email is string;
 
@@ -53,13 +74,58 @@ service cloud.firestore {
         && request.resource.data.email == resource.data.email
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["fullName", "updatedAt"]);
 
-      // Active admins may update another user's status and fullName, never role, never own account.
+      // Staff or admin may update only status (and updatedAt) of a patient's users doc,
+      // never role, email, or fullName.
+      allow update: if callerIsAnyActive()
+        && request.auth.uid != uid
+        && resource.data.role == "patient"
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.fullName == resource.data.fullName
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "updatedAt"]);
+
+      // Active admins may update a staff/dentist user's status and fullName,
+      // never role, never email, never their own account.
       allow update: if callerIsActive("admin")
         && request.auth.uid != uid
+        && resource.data.role in ["staff", "dentist"]
         && request.resource.data.role == resource.data.role
+        && request.resource.data.email == resource.data.email
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "fullName", "updatedAt"]);
 
       // No deletes.
+      allow delete: if false;
+    }
+
+    match /patients/{id} {
+      // Staff and admin can read all patient records.
+      allow read: if callerIsActive("admin") || callerIsActive("staff");
+
+      // A patient can read their own record (matched by uid).
+      allow read: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid;
+
+      // Staff and admin can create patient records (walk-in or account-linked).
+      allow create: if callerIsActive("admin") || callerIsActive("staff")
+        && request.resource.data.uid is string
+        && request.resource.data.fullName is string
+        && request.resource.data.birthDate is string
+        && request.resource.data.sex is string
+        && request.resource.data.contactNo is string
+        && request.resource.data.email is string
+        && request.resource.data.address is string
+        && request.resource.data.reviewedBy is string
+        && request.resource.data.reviewNote is string;
+
+      // Staff and admin can update patient records (fullName, sex, contactNo, email,
+      // address, reviewedBy, reviewNote, updatedAt). uid is immutable.
+      allow update: if callerIsActive("admin") || callerIsActive("staff")
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "fullName", "birthDate", "sex", "contactNo", "email", "address",
+          "reviewedBy", "reviewNote", "updatedAt",
+        ]);
+
+      // No deletes — patient records are kept for history.
       allow delete: if false;
     }
 

@@ -163,10 +163,14 @@ describe("firestore.rules - users collection (roles from users doc, no custom cl
   describe("non-admin reads", () => {
     beforeEach(seedFirestore)
 
-    test("staff cannot read another user's doc", async () => {
+    test("staff cannot read another user's doc (non-patient)", async () => {
       const app = makeApp(staffUid)
       await assertFails(app.doc(`users/${adminUid}`).get())
-      await assertFails(app.doc(`users/${patientUid}`).get())
+    })
+
+    test("staff can read patient users docs", async () => {
+      const app = makeApp(staffUid)
+      await assertSucceeds(app.doc(`users/${patientUid}`).get())
     })
 
     test("dentist cannot read another dentist's doc", async () => {
@@ -203,6 +207,13 @@ describe("firestore.rules - users collection (roles from users doc, no custom cl
     test("staff cannot change own status", async () => {
       const app = makeApp(staffUid)
       await assertFails(app.doc(`users/${staffUid}`).update({ status: "disabled" }))
+    })
+
+    test("staff cannot change a staff account", async () => {
+      const app = makeApp(staffUid)
+      await assertFails(
+        app.doc(`users/${dentist1Uid}`).update({ status: "disabled", updatedAt: new Date() })
+      )
     })
 
 test("dentist cannot change own role or status, but can update fullName", async () => {
@@ -386,11 +397,6 @@ test("dentist cannot change own role or status, but can update fullName", async 
 
   describe("other collections denied", () => {
     beforeEach(seedFirestore)
-
-    test("admin cannot read patients collection", async () => {
-      const app = makeApp(adminUid)
-      await assertFails(app.doc("patients/some-id").get())
-    })
 
     test("staff cannot read appointments collection", async () => {
       const app = makeApp(staffUid)
@@ -622,3 +628,199 @@ test("dentist cannot change own role or status, but can update fullName", async 
     })
   })
 })
+
+describe("T3 - patient registration and approval", () => {
+  const pendingPatientUid = "pending-patient-uid"
+  const newPatientAccountUid = "new-patient-account-uid"
+
+  const pendingPatientUser = {
+    role: "patient",
+    status: "pending",
+    fullName: "Patricia Patient",
+    email: "pending-patient@example.test",
+  }
+
+  const newPatientAccountUser = {
+    role: "patient",
+    status: "pending",
+    fullName: "New Patient",
+    email: "new-patient@example.test",
+  }
+
+  async function seedT3Base() {
+    await testEnv.clearFirestore()
+    await seedFirestore()
+    // Add the pending patient users doc for caller context tests
+    await adminDb.doc(`users/${pendingPatientUid}`).set({
+      ...pendingPatientUser,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
+  }
+
+  async function seedT3WithPatientsDoc() {
+    await seedT3Base()
+    // Seed patients doc for the pending patient
+    await adminDb.doc(`patients/${pendingPatientUid}`).set({
+      uid: pendingPatientUid,
+      fullName: "Patricia Patient",
+      birthDate: "1985-06-15",
+      sex: "F",
+      contactNo: "+1-555-0101",
+      email: "pending-patient@example.test",
+      address: "123 Smile Lane",
+      reviewedBy: "",
+      reviewNote: "",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
+  }
+
+  describe("pending patient status", () => {
+    beforeEach(seedT3Base)
+
+    test("patient cannot self-activate their own users doc", async () => {
+      const app = makeApp(pendingPatientUid)
+      await assertFails(
+        app.doc(`users/${pendingPatientUid}`).update({ status: "active" })
+      )
+    })
+
+    test("staff can update patient status to active", async () => {
+      const app = makeApp(staffUid)
+      await assertSucceeds(
+        app.doc(`users/${pendingPatientUid}`).update({
+          status: "active",
+          updatedAt: new Date(),
+        })
+      )
+    })
+
+    test("admin can update patient status to active", async () => {
+      const app = makeApp(adminUid)
+      await assertSucceeds(
+        app.doc(`users/${pendingPatientUid}`).update({
+          status: "active",
+          updatedAt: new Date(),
+        })
+      )
+    })
+
+    test("staff cannot change patient role", async () => {
+      const app = makeApp(staffUid)
+      await assertFails(
+        app.doc(`users/${pendingPatientUid}`).update({ role: "staff" })
+      )
+    })
+
+    test("staff cannot change patient email", async () => {
+      const app = makeApp(staffUid)
+      await assertFails(
+        app.doc(`users/${pendingPatientUid}`).update({ email: "hacker@example.test" })
+      )
+    })
+
+    test("admin cannot change patient users doc fullName", async () => {
+      const app = makeApp(adminUid)
+      await assertFails(
+        app.doc(`users/${pendingPatientUid}`).update({ fullName: "Hacked" })
+      )
+    })
+  })
+
+  describe("staff account creation", () => {
+    beforeEach(seedT3Base)
+
+    test("staff can create patient account (users doc + patients doc)", async () => {
+      const app = makeApp(staffUid)
+      await assertSucceeds(
+        app.doc(`users/${newPatientAccountUid}`).set({
+          role: "patient",
+          status: "pending",
+          fullName: "New Patient",
+          email: "new-patient@example.test",
+        })
+      )
+      // Staff can also create the linked patients doc (doc id == uid)
+      await assertSucceeds(
+        app.doc(`patients/${newPatientAccountUid}`).set({
+          uid: newPatientAccountUid,
+          fullName: "New Patient",
+          birthDate: "1990-01-01",
+          sex: "F",
+          contactNo: "+1-555-9999",
+          email: "new-patient@example.test",
+          address: "",
+          reviewedBy: "",
+          reviewNote: "",
+        })
+      )
+    })
+
+    test("patient cannot create user doc as staff", async () => {
+      const app = makeApp(pendingPatientUid)
+      await assertFails(
+        app.doc(`users/${newPatientAccountUid}`).set({
+          role: "staff",
+          status: "active",
+          fullName: "Evil",
+          email: "evil@example.test",
+        })
+      )
+    })
+  })
+
+  describe("patients collection rules", () => {
+    beforeEach(seedT3WithPatientsDoc)
+
+    test("staff can read all patient records", async () => {
+      const app = makeApp(staffUid)
+      await assertSucceeds(app.doc(`patients/${pendingPatientUid}`).get())
+    })
+
+    test("admin can read all patient records", async () => {
+      const app = makeApp(adminUid)
+      await assertSucceeds(app.doc(`patients/${pendingPatientUid}`).get())
+    })
+
+    test("patient cannot read another patient's record", async () => {
+      const app = makeApp(pendingPatientUid)
+      await assertFails(app.doc(`patients/${pendingPatientUid}`).get())
+    })
+
+    test("staff can update patient reviewedBy and reviewNote", async () => {
+      const app = makeApp(staffUid)
+      await assertSucceeds(
+        app.doc(`patients/${pendingPatientUid}`).update({
+          reviewedBy: staffUid,
+          reviewNote: "Duplicate record",
+        })
+      )
+    })
+
+    test("patient cannot update another patient's record", async () => {
+      const app = makeApp(pendingPatientUid)
+      await assertFails(
+        app.doc(`patients/${pendingPatientUid}`).update({
+          fullName: "Hacked",
+        })
+      )
+    })
+
+    test("admin can edit patient details (fullName)", async () => {
+      const app = makeApp(adminUid)
+      await assertSucceeds(
+        app.doc(`patients/${pendingPatientUid}`).update({
+          fullName: "Patricia P. Patient",
+          updatedAt: new Date(),
+        })
+      )
+    })
+
+    test("delete denied for patient records", async () => {
+      const app = makeApp(adminUid)
+      await assertFails(app.doc(`patients/${pendingPatientUid}`).delete())
+    })
+  })
+})
+

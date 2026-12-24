@@ -14,13 +14,16 @@ import { ToastProvider } from "./shared/components/Toast"
 import { LoginForm } from "./shared/components/LoginForm"
 import { ForgotPasswordForm } from "./shared/components/ForgotPasswordForm"
 import { Layout } from "./shared/Layout"
-import { AdminGuard, StaffGuard, DentistGuard } from "./shared/guards"
+import { AdminGuard, StaffGuard, DentistGuard, StaffAdminGuard } from "./shared/guards"
 import { ErrorBoundary } from "./shared/ErrorBoundary"
 import { ErrorFallback } from "./shared/ErrorFallback"
 import { auth } from "./shared/firebase"
 import AccountsPage from "./features/accounts/AccountsPage"
 import ProfilePage from "./features/accounts/ProfilePage"
 import SystemSettingsPage from "./features/system-settings/SystemSettingsPage"
+import PatientsPage from "./features/patients/PatientsPage"
+import NewPatientPage from "./features/patients/NewPatientPage"
+import PendingPatientsPage from "./features/patients/PendingPatientsPage"
 
 function LoginPage() {
   const { user, notice, clearNotice } = useAuth()
@@ -172,9 +175,25 @@ export default function App() {
                   <Route
                     path="patients"
                     element={
-                      <AdminGuard>
-                        <PlaceholderPage title="Patient Management" />
-                      </AdminGuard>
+                      <StaffAdminGuard>
+                        <PatientsPage />
+                      </StaffAdminGuard>
+                    }
+                  />
+                  <Route
+                    path="patients/new"
+                    element={
+                      <StaffAdminGuard>
+                        <NewPatientPage />
+                      </StaffAdminGuard>
+                    }
+                  />
+                  <Route
+                    path="patients/pending"
+                    element={
+                      <StaffAdminGuard>
+                        <PendingPatientsPage />
+                      </StaffAdminGuard>
                     }
                   />
                   <Route

@@ -38,6 +38,17 @@ interface SeedAccount {
   role: "admin" | "staff" | "dentist" | "patient"
   status: "active" | "disabled" | "pending" | "rejected"
   fullName: string
+  patientsDoc?: Partial<{
+    uid: string
+    fullName: string
+    birthDate: string
+    sex: string
+    contactNo: string
+    email: string
+    address: string
+    reviewedBy: string
+    reviewNote: string
+  }>
 }
 
 const seedAccounts: SeedAccount[] = [
@@ -90,6 +101,24 @@ const seedAccounts: SeedAccount[] = [
     status: "pending",
     fullName: "Pat Pending",
   },
+  {
+    email: "pending-patient@example.test",
+    password: "pending123",
+    role: "patient",
+    status: "pending",
+    fullName: "Patricia Patient",
+    patientsDoc: {
+      uid: "{{uid}}",
+      fullName: "Patricia Patient",
+      birthDate: "1985-06-15",
+      sex: "F",
+      contactNo: "+1-555-0101",
+      email: "pending-patient@example.test",
+      address: "123 Smile Lane",
+      reviewedBy: "",
+      reviewNote: "",
+    },
+  },
 ]
 
 async function main() {
@@ -105,6 +134,7 @@ async function main() {
       const existing = await auth.getUserByEmail(account.email)
       await auth.deleteUser(existing.uid)
       await db.doc(`users/${existing.uid}`).delete()
+      await db.doc(`patients/${existing.uid}`).delete()
       console.log(`Deleted existing: ${account.email} (uid: ${existing.uid})`)
     } catch (err) {
       // No existing user; continue
@@ -129,6 +159,14 @@ async function main() {
       createdAt: now,
       updatedAt: now,
     })
+
+    if (account.patientsDoc) {
+      const patientsDoc = { ...account.patientsDoc } as Record<string, unknown>
+      if (patientsDoc.uid === "{{uid}}") {
+        patientsDoc.uid = userRecord.uid
+      }
+      await db.doc(`patients/${userRecord.uid}`).set(patientsDoc)
+    }
 
     console.log(
       `Seeded ${account.role} (${account.status}): ${account.email} / ${account.password} [uid: ${userRecord.uid}]`,
