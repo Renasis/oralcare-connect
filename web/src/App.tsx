@@ -24,6 +24,10 @@ import SystemSettingsPage from "./features/system-settings/SystemSettingsPage"
 import PatientsPage from "./features/patients/PatientsPage"
 import NewPatientPage from "./features/patients/NewPatientPage"
 import PendingPatientsPage from "./features/patients/PendingPatientsPage"
+import ServicesPage from "./features/services/ServicesPage"
+import ClinicSettingsPage from "./features/clinic-settings/ClinicSettingsPage"
+import SchedulesPage from "./features/schedules/SchedulesPage"
+import MySchedulePage from "./features/schedules/MySchedulePage"
 
 function LoginPage() {
   const { user, notice, clearNotice } = useAuth()
@@ -200,7 +204,7 @@ export default function App() {
                     path="services"
                     element={
                       <AdminGuard>
-                        <PlaceholderPage title="Services" />
+                        <ServicesPage />
                       </AdminGuard>
                     }
                   />
@@ -208,7 +212,7 @@ export default function App() {
                     path="schedules"
                     element={
                       <AdminGuard>
-                        <PlaceholderPage title="Schedules & Blocks" />
+                        <SchedulesPage />
                       </AdminGuard>
                     }
                   />
@@ -224,7 +228,7 @@ export default function App() {
                     path="clinic-settings"
                     element={
                       <AdminGuard>
-                        <PlaceholderPage title="Clinic Settings" />
+                        <ClinicSettingsPage />
                       </AdminGuard>
                     }
                   />
@@ -257,7 +261,7 @@ export default function App() {
                     path="schedule"
                     element={
                       <DentistGuard>
-                        <PlaceholderPage title="My Schedule" />
+                        <MySchedulePage />
                       </DentistGuard>
                     }
                   />

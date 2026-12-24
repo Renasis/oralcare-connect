@@ -9,7 +9,7 @@ import { Dialog } from "@/shared/components/Dialog"
 import { Table, type TableColumn } from "@/shared/components/Table"
 import { StatusBadge } from "@/shared/components/StatusBadge"
 import { Card } from "@/shared/components/Card"
-import { listAccounts, createAccount, disableAccount, enableAccount } from "./api"
+import { listAccounts, createAccount, disableAccount, enableAccount, updateAccountSpecialties } from "./api"
 import type { AccountRecord } from "./types"
 
 interface ConfirmTarget {
@@ -36,8 +36,12 @@ export default function AccountsPage() {
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
   const [createLoading, setCreateLoading] = useState(false)
-  const [confirmLoading, setConfirmLoading] = useState(false)
-  const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(null)
+const [confirmLoading, setConfirmLoading] = useState(false)
+const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(null)
+const [editSpecialtiesOpen, setEditSpecialtiesOpen] = useState(false)
+const [editSpecialtiesUid, setEditSpecialtiesUid] = useState<string | null>(null)
+const [editSpecialtiesLoading, setEditSpecialtiesLoading] = useState(false)
+const [specialtiesForm, setSpecialtiesForm] = useState("")
 
   const [createForm, setCreateForm] = useState<CreateForm>({
     fullName: "",
@@ -154,6 +158,13 @@ export default function AccountsPage() {
     setConfirmDialogOpen(true)
   }
 
+  const handleEditSpecialties = (account: AccountRecord) => {
+    if (account.role !== "dentist") return
+    setEditSpecialtiesUid(account.uid)
+    setSpecialtiesForm((account.specialties ?? []).join(","))
+    setEditSpecialtiesOpen(true)
+  }
+
   const handleConfirmSubmit = async () => {
     const target = confirmTarget
     if (!target) return
@@ -178,6 +189,26 @@ export default function AccountsPage() {
     }
   }
 
+  const handleEditSpecialtiesSubmit = async () => {
+    if (!editSpecialtiesUid || !specialtiesForm.trim()) return
+    setEditSpecialtiesLoading(true)
+    try {
+      const result = await updateAccountSpecialties(editSpecialtiesUid, specialtiesForm.split(",").map((s) => s.trim()).filter(Boolean))
+      if (result.success) {
+        showToast("Specialties updated successfully.", "success")
+        setEditSpecialtiesOpen(false)
+        setSpecialtiesForm("")
+        await loadAccounts()
+      } else {
+        showToast(result.error?.message ?? "Failed to update specialties.", "danger")
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to update specialties.", "danger")
+    } finally {
+      setEditSpecialtiesLoading(false)
+    }
+  }
+
   const columns: TableColumn<AccountRecord>[] = [
     { key: "fullName", header: "Full name", render: (row: AccountRecord) => row.fullName },
     { key: "email", header: "Email", render: (row: AccountRecord) => row.email },
@@ -190,26 +221,55 @@ export default function AccountsPage() {
       ),
     },
     {
+      key: "specialties",
+      header: "Specialties",
+      render: (row: AccountRecord) => (row.role === "dentist" ? (row.specialties ?? []).join(", ") : "-"),
+    },
+    {
       key: "actions",
       header: "Actions",
       render: (row: AccountRecord) => (
         <div className="flex items-center gap-2">
-          {row.status === "active"
-            ? (
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => handleDisable(row)}
-                disabled={row.uid === user?.uid}
-              >
-                Disable
+          {row.role === "dentist" ? (
+            <>
+              <Button variant="outline" size="sm" onClick={() => handleEditSpecialties(row)}>
+                Edit specialties
               </Button>
-            )
-            : (
-              <Button variant="outline" size="sm" onClick={() => handleEnable(row)}>
-                Enable
-              </Button>
-            )}
+              {row.status === "active"
+                ? (
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => handleDisable(row)}
+                    disabled={row.uid === user?.uid}
+                  >
+                    Disable
+                  </Button>
+                )
+                : (
+                  <Button variant="outline" size="sm" onClick={() => handleEnable(row)}>
+                    Enable
+                  </Button>
+                )}
+            </>
+          ) : (
+            row.status === "active"
+              ? (
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => handleDisable(row)}
+                  disabled={row.uid === user?.uid}
+                >
+                  Disable
+                </Button>
+              )
+              : (
+                <Button variant="outline" size="sm" onClick={() => handleEnable(row)}>
+                  Enable
+                </Button>
+              )
+          )}
         </div>
       ),
     },
@@ -319,6 +379,22 @@ export default function AccountsPage() {
             {target?.action === "disable" ? "Disable" : "Enable"}
           </Button>
         </div>
+      </Dialog>
+
+      <Dialog open={editSpecialtiesOpen} onClose={() => setEditSpecialtiesOpen(false)} title="Edit dentist specialties">
+        <form onSubmit={(e) => { e.preventDefault(); handleEditSpecialtiesSubmit() }} className="space-y-4">
+          <FormField label="Specialties" htmlFor="edit-specialties" hint="Enter one or more specialties separated by commas.">
+            <Input
+              id="edit-specialties"
+              value={specialtiesForm}
+              onChange={(e) => setSpecialtiesForm(e.target.value)}
+            />
+          </FormField>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setEditSpecialtiesOpen(false)}>Cancel</Button>
+            <Button variant="primary" type="submit" loading={editSpecialtiesLoading}>Save</Button>
+          </div>
+        </form>
       </Dialog>
     </div>
   )

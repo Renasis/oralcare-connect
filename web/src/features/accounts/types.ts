@@ -10,6 +10,7 @@ export interface AccountRecord {
   fullName: string
   createdAt: Date
   updatedAt: Date
+  specialties?: string[]
 }
 
 export interface DentistRecord {

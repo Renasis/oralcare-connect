@@ -50,15 +50,33 @@ export async function listAccounts(): Promise<AccountResult<AccountRecord[]>> {
     const staffQuery = query(collection(db, "users"), where("role", "==", "staff"))
     const dentistQuery = query(collection(db, "users"), where("role", "==", "dentist"))
 
-    const [staffSnap, dentistSnap] = await Promise.all([
+    const [staffSnap, dentistSnap, dentistsSnap] = await Promise.all([
       getDocs(staffQuery),
       getDocs(dentistQuery),
+      getDocs(collection(db, "dentists")),
     ])
 
     const accounts: AccountRecord[] = [
       ...staffSnap.docs.map(documentToAccountRecord),
       ...dentistSnap.docs.map(documentToAccountRecord),
     ]
+
+    const dentists = new Map<string, string[]>()
+    dentistsSnap.forEach((docSnap) => {
+      const data = docSnap.data()
+      if (Array.isArray(data.specialties)) {
+        dentists.set(docSnap.id, data.specialties.filter((s): s is string => typeof s === "string"))
+      }
+    })
+
+    for (const account of accounts) {
+      if (account.role === "dentist") {
+        const specialties = dentists.get(account.uid)
+        if (specialties) {
+          account.specialties = specialties
+        }
+      }
+    }
 
     accounts.sort((a, b) => a.fullName.localeCompare(b.fullName))
 
@@ -181,6 +199,23 @@ export async function updateProfile(input: UpdateProfileInput): Promise<AccountR
       error: makeError(
         err instanceof Error ? err.name : "unknown",
         err instanceof Error ? err.message : "Failed to update profile.",
+      ),
+    }
+  }
+}
+
+export async function updateAccountSpecialties(uid: string, specialties: string[]): Promise<AccountResult<void>> {
+  try {
+    await updateDoc(doc(db, "dentists", uid), {
+      specialties: specialties,
+    })
+    return { success: true, data: undefined }
+  } catch (err) {
+    return {
+      success: false,
+      error: makeError(
+        err instanceof Error ? err.name : "unknown",
+        err instanceof Error ? err.message : "Failed to update account specialties.",
       ),
     }
   }
