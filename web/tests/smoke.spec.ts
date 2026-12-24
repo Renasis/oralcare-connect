@@ -170,7 +170,7 @@ test("admin changes system settings name and login page shows it", async ({ page
   await expect(page.getByRole("heading", { name: "Bright Smiles Clinic" })).toBeVisible({ timeout: 15000 })
 })
 
-test("staff can register a patient with email (creates pending account)", async ({ page }) => {
+test("staff can register a patient with email (account is active immediately)", async ({ page }) => {
   await page.goto("/login")
   await page.fill("#login-email", "staff@example.test")
   await page.fill("#login-password", "staff123")
@@ -185,7 +185,9 @@ test("staff can register a patient with email (creates pending account)", async 
   await page.fill("#new-address", "456 Test Ave")
   await page.click('button[type="submit"]')
   await expect(page.getByText("Patient account created. A setup email was sent.")).toBeVisible({ timeout: 10000 })
-  await expect(page).toHaveURL("/patients/pending", { timeout: 10000 })
+  await expect(page).toHaveURL("/patients", { timeout: 10000 })
+  await expect(page.getByText("Test Patient").first()).toBeVisible({ timeout: 10000 })
+  await expect(page.locator("tr", { hasText: "Test Patient" }).getByText("Active")).toBeVisible({ timeout: 10000 })
 })
 
 test("staff can register a walk-in patient (no email)", async ({ page }) => {

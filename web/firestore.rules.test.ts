@@ -736,7 +736,7 @@ describe("T3 - patient registration and approval", () => {
       await assertSucceeds(
         app.doc(`users/${newPatientAccountUid}`).set({
           role: "patient",
-          status: "pending",
+          status: "active",
           fullName: "New Patient",
           email: "new-patient@example.test",
         })
@@ -757,11 +757,63 @@ describe("T3 - patient registration and approval", () => {
       )
     })
 
+    test("staff cannot create patient account with pending status", async () => {
+      const app = makeApp(staffUid)
+      await assertFails(
+        app.doc(`users/${newPatientAccountUid}`).set({
+          role: "patient",
+          status: "pending",
+          fullName: "New Patient",
+          email: "new-patient@example.test",
+        })
+      )
+    })
+
     test("patient cannot create user doc as staff", async () => {
       const app = makeApp(pendingPatientUid)
       await assertFails(
         app.doc(`users/${newPatientAccountUid}`).set({
           role: "staff",
+          status: "active",
+          fullName: "Evil",
+          email: "evil@example.test",
+        })
+      )
+    })
+  })
+
+  describe("patient self-registration (only path for pending accounts)", () => {
+    beforeEach(seedT3Base)
+
+    test("signed-in user can create their own users doc as pending patient", async () => {
+      const app = makeApp(noDocUid)
+      await assertSucceeds(
+        app.doc(`users/${noDocUid}`).set({
+          role: "patient",
+          status: "pending",
+          fullName: "Self Registered",
+          email: "self@example.test",
+        })
+      )
+    })
+
+    test("signed-in user cannot create their own doc as active patient", async () => {
+      const app = makeApp(noDocUid)
+      await assertFails(
+        app.doc(`users/${noDocUid}`).set({
+          role: "patient",
+          status: "active",
+          fullName: "Self Registered",
+          email: "self@example.test",
+        })
+      )
+    })
+
+    test("active patient cannot create another patient account doc", async () => {
+      const app = makeApp(patientUid)
+      await assertFails(
+        app.doc(`users/${newPatientAccountUid}`).set({
+          role: "patient",
           status: "active",
           fullName: "Evil",
           email: "evil@example.test",

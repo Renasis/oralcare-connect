@@ -50,7 +50,7 @@ export default function NewPatientPage() {
         const result = await createPatientWithAccount(form)
         if (result.success) {
           showToast("Patient account created. A setup email was sent.", "success")
-          navigate("/patients/pending")
+          navigate("/patients")
         } else {
           showToast(result.error.message, "danger")
         }

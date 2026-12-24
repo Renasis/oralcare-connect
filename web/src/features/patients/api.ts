@@ -144,7 +144,7 @@ export async function createPatientWithAccount(input: NewPatientInput): Promise<
     email: input.email!.trim(),
     fullName: input.fullName.trim(),
     role: "patient",
-    status: "pending",
+    status: "active",
     extraWrites: (batch, uid) => {
       batch.set(doc(db, "patients", uid), {
         uid,

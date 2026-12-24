@@ -50,10 +50,11 @@ service cloud.firestore {
         && request.resource.data.fullName is string
         && request.resource.data.email is string;
 
-      // Active staff or admins can create patient account documents (role patient, status pending).
-      allow create: if callerIsAnyActive()
+      // Active staff or admins can create patient account documents (role patient, status active).
+      // Pending status is only for self-registration (patient app flow), not staff-created accounts.
+      allow create: if (callerIsActive("admin") || callerIsActive("staff"))
         && request.resource.data.role == "patient"
-        && request.resource.data.status == "pending"
+        && request.resource.data.status == "active"
         && request.resource.data.fullName is string
         && request.resource.data.email is string;
 
