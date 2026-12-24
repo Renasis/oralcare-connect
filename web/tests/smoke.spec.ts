@@ -219,7 +219,7 @@ test("staff can accept a pending patient", async ({ page }) => {
 
   await page.goto("/patients/pending")
   await expect(page.getByText("Patricia Patient").first()).toBeVisible({ timeout: 10000 })
-   await page.getByRole("button", { name: "Accept" }).first().click()
+   await page.locator("tr", { hasText: "Patricia Patient" }).getByRole("button", { name: "Accept" }).first().click()
    await page.locator('[role="dialog"]').getByRole("button", { name: "Accept" }).click()
    await expect(page.getByText("Patricia Patient accepted.")).toBeVisible({ timeout: 10000 })
 })
@@ -232,8 +232,8 @@ test("staff cannot reject a patient without a reason", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Staff Dashboard" })).toBeVisible({ timeout: 15000})
 
   await page.goto("/patients/pending")
-  await expect(page.getByText("Patricia Patient").first()).toBeVisible({ timeout: 10000})
-  await page.getByRole("button", { name: "Reject" }).first().click()  // opens reject dialog
+  await expect(page.getByText("Robert Patient").first()).toBeVisible({ timeout: 10000})
+  await page.locator("tr", { hasText: "Robert Patient" }).getByRole("button", { name: "Reject" }).first().click()  // opens reject dialog
   await page.locator('[role="dialog"]').getByRole("button", { name: "Reject" }).click()  // confirms with empty reason → shows error
   await expect(page.getByText("A reason is required to reject a patient.")).toBeVisible({ timeout: 5000})
 })
@@ -246,11 +246,11 @@ test("staff can reject a patient with a reason", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Staff Dashboard" })).toBeVisible({ timeout: 15000})
 
   await page.goto("/patients/pending")
-  await expect(page.getByText("Patricia Patient").first()).toBeVisible({ timeout: 10000})
-  await page.getByRole("button", { name: "Reject" }).first().click()  // opens reject dialog
+  await expect(page.getByText("Maria Patient").first()).toBeVisible({ timeout: 10000})
+  await page.locator("tr", { hasText: "Maria Patient" }).getByRole("button", { name: "Reject" }).first().click()  // opens reject dialog
   await page.fill("#reject-reason", "Duplicate record")
   await page.locator('[role="dialog"]').getByRole("button", { name: "Reject" }).click()  // confirms with reason
-  await expect(page.getByText("Patricia Patient rejected.")).toBeVisible({ timeout: 10000})
+  await expect(page.getByText("Maria Patient rejected.")).toBeVisible({ timeout: 10000})
 })
 
 test("resend setup email button works and is disabled for 60 seconds", async ({ page }) => {
@@ -261,9 +261,9 @@ test("resend setup email button works and is disabled for 60 seconds", async ({ 
   await expect(page.getByRole("heading", { name: "Staff Dashboard" })).toBeVisible({ timeout: 15000 })
 
   await page.goto("/patients/pending")
-  await expect(page.getByText("Patricia Patient").first()).toBeVisible({ timeout: 10000 })
-  const resendBtn = page.getByRole("button", { name: "Resend setup email" }).first()
+  await expect(page.getByText("Lisa Patient").first()).toBeVisible({ timeout: 10000 })
+  const resendBtn = page.locator("tr", { hasText: "Lisa Patient" }).getByRole("button", { name: "Resend setup email" }).first()
   await resendBtn.click()
-  await expect(page.getByText("Setup email re-sent to pending-patient@example.test.")).toBeVisible({ timeout: 10000 })
+  await expect(page.getByText("Setup email re-sent to pending-patient-4@example.test.")).toBeVisible({ timeout: 10000 })
   await expect(resendBtn).toBeDisabled({ timeout: 1000 })
 })
