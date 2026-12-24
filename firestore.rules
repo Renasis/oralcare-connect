@@ -94,6 +94,16 @@ service cloud.firestore {
         && request.resource.data.email == resource.data.email
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "fullName", "updatedAt"]);
 
+      // Active admin may update only a dentist's specialties and updatedAt.
+      allow update: if callerIsActive("admin")
+        && request.auth.uid != uid
+        && resource.data.role == "dentist"
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.fullName == resource.data.fullName
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["specialties", "updatedAt"]);
+
       // No deletes.
       allow delete: if false;
     }
@@ -158,6 +168,111 @@ service cloud.firestore {
       allow create, update: if callerIsActive("admin");
 
       // No deletes — settings is a singleton that can be reset, not removed.
+      allow delete: if false;
+    }
+
+    match /clinic/settings {
+      // Active users read clinic settings. If the document does not exist yet,
+      // the app uses defaults (Mon-Sat 08:00-17:00).
+      allow get: if callerIsAnyActive();
+      allow list: if false;
+
+      // Writable only by active administrators.
+      allow create, update: if callerIsActive("admin")
+        && request.resource.data.name is string
+        && request.resource.data.address is string
+        && request.resource.data.phone is string
+        && request.resource.data.email is string
+        && request.resource.data.openDays is list
+        && request.resource.data.openTime is string
+        && request.resource.data.closeTime is string;
+
+      // No deletes — settings is a singleton that can be reset, not removed.
+      allow delete: if false;
+    }
+
+    match /services/{id} {
+      // Any active user can read services.
+      allow read: if callerIsAnyActive();
+
+      // Only active admins can create services.
+      allow create: if callerIsActive("admin")
+        && request.resource.data.name is string
+        && request.resource.data.durationMin is number
+        && request.resource.data.price is number
+        && request.resource.data.specialty is string
+        && request.resource.data.active is bool;
+
+      // Only active admins can update services.
+      allow update: if callerIsActive("admin")
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "name", "durationMin", "price", "specialty", "active", "updatedAt",
+        ]);
+
+      // No deletes — services are deactivated instead.
+      allow delete: if false;
+    }
+
+    match /dentistSchedules/{dentistUid} {
+      // Any active user can read dentist schedules.
+      allow read: if callerIsAnyActive();
+
+      // Admin and staff can create/update dentist schedules.
+      allow create, update: if callerIsActive("admin") || callerIsActive("staff")
+        && request.resource.data.dentistUid is string
+        && request.resource.data.days is map;
+
+      // No deletes.
+      allow delete: if false;
+    }
+
+    match /blocks/{id} {
+      // Any active user can read blocks.
+      allow read: if callerIsAnyActive();
+
+      // Admin and staff can create, update or delete blocks.
+      allow create, update: if callerIsActive("admin") || callerIsActive("staff")
+        && request.resource.data.date is string
+        && request.resource.data.start is string
+        && request.resource.data.end is string
+        && request.resource.data.dentistUid is string
+        && request.resource.data.reason is string;
+
+      allow delete: if callerIsActive("admin") || callerIsActive("staff");
+    }
+
+    match /scheduleRequests/{id} {
+      // Admin and staff can read all schedule requests.
+      allow read: if callerIsActive("admin") || callerIsActive("staff")
+        || (callerIsActive("dentist") && resource.data.dentistUid == request.auth.uid);
+
+      // A dentist can only create their own pending schedule request.
+      allow create: if callerIsActive("dentist")
+        && request.resource.data.dentistUid == request.auth.uid
+        && request.resource.data.status == "pending"
+        && request.resource.data.reviewedBy == ""
+        && request.resource.data.reviewNote == ""
+        && request.resource.data.date is string
+        && request.resource.data.start is string
+        && request.resource.data.end is string
+        && request.resource.data.reason is string;
+
+      // Admin or staff review: change status to approved or declined.
+      // Declining requires a non-empty note. Approving also writes a matching block.
+      allow update: if (callerIsActive("admin") || callerIsActive("staff"))
+        && resource.data.status == "pending"
+        && request.resource.data.dentistUid == resource.data.dentistUid
+        && request.resource.data.date == resource.data.date
+        && request.resource.data.start == resource.data.start
+        && request.resource.data.end == resource.data.end
+        && request.resource.data.reason == resource.data.reason
+        && request.resource.data.status in ["approved", "declined"]
+        && request.resource.data.reviewedBy == request.auth.uid
+        && (request.resource.data.status == "approved"
+          || (request.resource.data.reviewNote is string
+            && request.resource.data.reviewNote.size() > 0));
+
+      // No deletes — requests are declined instead.
       allow delete: if false;
     }
 

@@ -876,3 +876,365 @@ describe("T3 - patient registration and approval", () => {
   })
 })
 
+describe("T4 - services, clinic settings, dentist schedules, blocks and schedule requests", () => {
+  beforeEach(seedFirestore)
+
+  const serviceData = {
+    name: "Consultation",
+    durationMin: 30,
+    price: 500,
+    specialty: "General",
+    active: true,
+  }
+
+  const clinicSettingsData = {
+    name: "Test Clinic",
+    address: "123 Street",
+    phone: "000",
+    email: "clinic@example.test",
+    openDays: [1, 2, 3, 4, 5, 6],
+    openTime: "08:00",
+    closeTime: "17:00",
+  }
+
+  async function seedScheduleRequest(id: string, dentistUid: string) {
+    const batch = adminDb.batch()
+    batch.set(adminDb.doc(`scheduleRequests/${id}`), {
+      dentistUid,
+      date: "2026-01-05",
+      start: "09:00",
+      end: "12:00",
+      reason: "Personal day",
+      status: "pending",
+      reviewedBy: "",
+      reviewNote: "",
+    })
+    await batch.commit()
+  }
+
+  describe("services", () => {
+    test("active user can read service docs", async () => {
+      const app = makeApp(staffUid)
+      await assertSucceeds(app.doc(`services/${serviceData.name}`).get())
+    })
+
+    test("admin can create service", async () => {
+      const app = makeApp(adminUid)
+      await assertSucceeds(app.doc("services/svc-new").set(serviceData))
+    })
+
+    test("staff cannot create service", async () => {
+      const app = makeApp(staffUid)
+      await assertFails(app.doc("services/svc-evil").set(serviceData))
+    })
+
+    test("admin can update service name", async () => {
+      const app = makeApp(adminUid)
+      await assertSucceeds(app.doc("services/svc-new").set(serviceData))
+      await assertSucceeds(
+        app.doc("services/svc-new").update({
+          name: "Updated Service",
+          updatedAt: new Date(),
+        })
+      )
+    })
+
+    test("service delete denied", async () => {
+      const app = makeApp(adminUid)
+      await assertFails(app.doc("services/svc-new").delete())
+    })
+  })
+
+  describe("clinic settings", () => {
+    test("active user can read clinic settings doc", async () => {
+      const app = makeApp(staffUid)
+      await assertSucceeds(app.doc("clinic/settings").get())
+    })
+
+    test("admin can create clinic settings", async () => {
+      const app = makeApp(adminUid)
+      await assertSucceeds(app.doc("clinic/settings").set(clinicSettingsData))
+    })
+
+    test("staff cannot create clinic settings", async () => {
+      const app = makeApp(staffUid)
+      await assertFails(app.doc("clinic/settings").set(clinicSettingsData))
+    })
+  })
+
+  describe("dentist schedules", () => {
+    test("active user can read dentist schedule doc", async () => {
+      const app = makeApp(adminUid)
+      await assertSucceeds(app.doc(`dentistSchedules/${dentist1Uid}`).get())
+    })
+
+    test("admin can create dentist schedule", async () => {
+      const app = makeApp(adminUid)
+      await assertSucceeds(
+        app.doc(`dentistSchedules/${dentist1Uid}`).set({
+          dentistUid: dentist1Uid,
+          days: { "1": { start: "08:00", end: "17:00" } },
+        })
+      )
+    })
+
+    test("staff can update dentist schedule", async () => {
+      const app = makeApp(staffUid)
+      await assertSucceeds(
+        app.doc(`dentistSchedules/${dentist1Uid}`).set({
+          dentistUid: dentist1Uid,
+          days: {},
+        })
+      )
+      await assertSucceeds(
+        app.doc(`dentistSchedules/${dentist1Uid}`).update({
+          days: { "1": { start: "09:00", end: "17:00" } },
+          updatedAt: new Date(),
+        })
+      )
+    })
+
+    test("dentist cannot write own schedule", async () => {
+      const app = makeApp(dentist1Uid)
+      await assertFails(
+        app.doc(`dentistSchedules/${dentist1Uid}`).set({
+          dentistUid: dentist1Uid,
+          days: {},
+        })
+      )
+    })
+
+    test("patient cannot create dentist schedule", async () => {
+      const app = makeApp(patientUid)
+      await assertFails(
+        app.doc(`dentistSchedules/${patientUid}`).set({
+          dentistUid: patientUid,
+          days: {},
+        })
+      )
+    })
+  })
+
+  describe("blocks", () => {
+    test("active user can read block doc", async () => {
+      const app = makeApp(adminUid)
+      await assertSucceeds(app.doc("blocks/block-1").get())
+    })
+
+    test("admin can create block", async () => {
+      const app = makeApp(adminUid)
+      await assertSucceeds(
+        app.doc("blocks/block-1").set({
+          date: "2026-01-05",
+          start: "10:00",
+          end: "12:00",
+          dentistUid: "",
+          reason: "Team meeting",
+        })
+      )
+    })
+
+    test("staff can delete block", async () => {
+      const app = makeApp(staffUid)
+      await assertSucceeds(
+        app.doc("blocks/block-1").set({
+          date: "2026-01-05",
+          start: "10:00",
+          end: "12:00",
+          dentistUid: "",
+          reason: "Team meeting",
+        })
+      )
+      await assertSucceeds(app.doc("blocks/block-1").delete())
+    })
+
+    test("dentist cannot create block", async () => {
+      const app = makeApp(dentist1Uid)
+      await assertFails(
+        app.doc("blocks/block-evil").set({
+          date: "2026-01-05",
+          start: "10:00",
+          end: "12:00",
+          dentistUid: "",
+          reason: "Team meeting",
+        })
+      )
+    })
+  })
+
+  describe("schedule requests", () => {
+    test("dentist can create own request as pending", async () => {
+      const app = makeApp(dentist1Uid)
+      await assertSucceeds(
+        app.doc("scheduleRequests/req-new").set({
+          dentistUid: dentist1Uid,
+          date: "2026-01-05",
+          start: "09:00",
+          end: "12:00",
+          reason: "Personal day",
+          status: "pending",
+          reviewedBy: "",
+          reviewNote: "",
+        })
+      )
+    })
+
+    test("dentist cannot create request for another dentist", async () => {
+      const app = makeApp(dentist1Uid)
+      await assertFails(
+        app.doc("scheduleRequests/req-evil").set({
+          dentistUid: dentist2Uid,
+          date: "2026-01-05",
+          start: "09:00",
+          end: "12:00",
+          reason: "Personal day",
+          status: "pending",
+          reviewedBy: "",
+          reviewNote: "",
+        })
+      )
+    })
+
+    test("dentist cannot create request with status approved", async () => {
+      const app = makeApp(dentist1Uid)
+      await assertFails(
+        app.doc("scheduleRequests/req-evil").set({
+          dentistUid: dentist1Uid,
+          date: "2026-01-05",
+          start: "09:00",
+          end: "12:00",
+          reason: "Personal day",
+          status: "approved",
+          reviewedBy: adminUid,
+          reviewNote: "",
+        })
+      )
+    })
+
+    test("staff cannot create schedule request", async () => {
+      const app = makeApp(staffUid)
+      await assertFails(
+        app.doc("scheduleRequests/req-evil").set({
+          dentistUid: staffUid,
+          date: "2026-01-05",
+          start: "09:00",
+          end: "12:00",
+          reason: "Personal day",
+          status: "pending",
+          reviewedBy: "",
+          reviewNote: "",
+        })
+      )
+    })
+
+    test("admin can read all schedule requests", async () => {
+      await seedScheduleRequest("req-1", dentist1Uid)
+      const app = makeApp(adminUid)
+      await assertSucceeds(app.doc("scheduleRequests/req-1").get())
+    })
+
+    test("dentist can read own request but not another dentist's", async () => {
+      await seedScheduleRequest("req-1", dentist1Uid)
+      await seedScheduleRequest("req-2", dentist2Uid)
+      const app = makeApp(dentist1Uid)
+      await assertSucceeds(app.doc("scheduleRequests/req-1").get())
+      await assertFails(app.doc("scheduleRequests/req-2").get())
+    })
+
+    test("dentist cannot update own request (no self-approval)", async () => {
+      await seedScheduleRequest("req-1", dentist1Uid)
+      const app = makeApp(dentist1Uid)
+      await assertFails(
+        app.doc("scheduleRequests/req-1").update({
+          status: "approved",
+          reviewedBy: dentist1Uid,
+          reviewNote: "",
+          updatedAt: new Date(),
+        })
+      )
+    })
+
+    test("admin can approve pending request", async () => {
+      await seedScheduleRequest("req-1", dentist1Uid)
+      const app = makeApp(adminUid)
+      await assertSucceeds(
+        app.doc("scheduleRequests/req-1").update({
+          status: "approved",
+          reviewedBy: adminUid,
+          reviewNote: "",
+          updatedAt: new Date(),
+        })
+      )
+    })
+
+    test("admin can decline request with note", async () => {
+      await seedScheduleRequest("req-1", dentist1Uid)
+      const app = makeApp(adminUid)
+      await assertSucceeds(
+        app.doc("scheduleRequests/req-1").update({
+          status: "declined",
+          reviewedBy: adminUid,
+          reviewNote: "Outside working hours",
+          updatedAt: new Date(),
+        })
+      )
+    })
+
+    test("admin cannot decline request without note", async () => {
+      await seedScheduleRequest("req-1", dentist1Uid)
+      const app = makeApp(adminUid)
+      await assertFails(
+        app.doc("scheduleRequests/req-1").update({
+          status: "declined",
+          reviewedBy: adminUid,
+          reviewNote: "",
+          updatedAt: new Date(),
+        })
+      )
+    })
+
+    test("admin cannot change an already reviewed request", async () => {
+      await seedScheduleRequest("req-1", dentist1Uid)
+      const app = makeApp(adminUid)
+      await assertSucceeds(
+        app.doc("scheduleRequests/req-1").update({
+          status: "approved",
+          reviewedBy: adminUid,
+          reviewNote: "",
+          updatedAt: new Date(),
+        })
+      )
+      await assertFails(
+        app.doc("scheduleRequests/req-1").update({
+          status: "declined",
+          reviewedBy: adminUid,
+          reviewNote: "Later note",
+          updatedAt: new Date(),
+        })
+      )
+    })
+  })
+
+  describe("dentist specialty updates on users", () => {
+    test("admin can update dentist specialties", async () => {
+      const app = makeApp(adminUid)
+      await assertSucceeds(
+        app.doc(`users/${dentist1Uid}`).update({
+          specialties: ["General", "Orthodontics"],
+          updatedAt: new Date(),
+        })
+      )
+    })
+
+    test("dentist cannot update own specialties", async () => {
+      const app = makeApp(dentist1Uid)
+      await assertFails(
+        app.doc(`users/${dentist1Uid}`).update({
+          specialties: ["General"],
+          updatedAt: new Date(),
+        })
+      )
+    })
+  })
+})
+
