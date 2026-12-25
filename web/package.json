@@ -11,7 +11,7 @@
     "seed": "set \"FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099\" && set \"FIRESTORE_EMULATOR_HOST=127.0.0.1:8080\" && node --experimental-strip-types scripts/seed-emulator.ts",
     "test:rules": "set \"FIRESTORE_EMULATOR_HOST=127.0.0.1:8080\" && node --experimental-strip-types --test firestore.rules.test.ts",
     "test:e2e": "npx playwright test",
-    "test:all": "npm run build && npx firebase-tools emulators:exec --only auth,firestore --project demo-oralcare \"node --experimental-strip-types --test firestore.rules.test.ts && node --experimental-strip-types scripts/seed-emulator.ts && npx playwright test\""
+    "test:all": "npm run build && npx firebase-tools emulators:exec --only auth,firestore --project demo-oralcare \"node --experimental-strip-types --test firestore.rules.test.ts && node --experimental-strip-types --test availability.test.ts && node --experimental-strip-types scripts/seed-emulator.ts && npx playwright test\""
   },
   "dependencies": {
     "@radix-ui/react-select": "^2.5.1",
