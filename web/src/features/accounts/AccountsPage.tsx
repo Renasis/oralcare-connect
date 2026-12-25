@@ -369,9 +369,11 @@ const [specialtiesForm, setSpecialtiesForm] = useState("")
 
       <Dialog open={confirmDialogOpen} onClose={() => setConfirmDialogOpen(false)} title={`Confirm ${target?.action === "disable" ? "Disable" : "Enable"} account`}>
         <p className="mb-4 text-sm text-text">
-          {target?.action === "disable"
-            ? `Disable the account for <strong>${target!.fullName}</strong>?`
-            : `Enable the account for <strong>${target!.fullName}</strong>?`}
+          {target
+            ? target.action === "disable"
+              ? `Disable the account for <strong>${target.fullName}</strong>?`
+              : `Enable the account for <strong>${target.fullName}</strong>?`
+            : ""}
         </p>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => setConfirmDialogOpen(false)}>Cancel</Button>

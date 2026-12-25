@@ -1,6 +1,6 @@
 import { doc, getDoc, getDocs, setDoc, deleteDoc, collection } from "firebase/firestore"
 import { db } from "@/shared/firebase"
-import type { DentistSchedule, Block, DayHours } from "./types"
+import type { DentistSchedule, Block, DayHours, DentistOption } from "./types"
 import { isValidTime, isValidDate, startBeforeEnd, isHalfHourStep } from "./types"
 import { getClinicSettings } from "@/features/clinic-settings/api"
 
@@ -30,6 +30,24 @@ function validateBlockInput(
     return { ok: false, error: { code: "validation/reason-required", message: "Reason is required." } }
   }
   return { ok: true }
+}
+
+export async function listDentists(): Promise<DentistOption[]> {
+  try {
+    const snap = await getDocs(collection(db, "dentists"))
+    return snap.docs.map((docRef) => {
+      const data = docRef.data() as Record<string, unknown>
+      return {
+        uid: docRef.id,
+        displayName: typeof data.displayName === "string" && data.displayName.trim() ? data.displayName : docRef.id,
+        specialties: Array.isArray(data.specialties)
+          ? data.specialties.filter((s): s is string => typeof s === "string")
+          : [],
+      }
+    })
+  } catch (err) {
+    throw makeError(err instanceof Error ? err.name : "unknown", err instanceof Error ? err.message : "Failed to list dentists.")
+  }
 }
 
 export async function listDentistSchedules(): Promise<{ [uid: string]: DentistSchedule }> {

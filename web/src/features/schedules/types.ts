@@ -1,5 +1,6 @@
 export interface DayHours { start: string; end: string }
 export interface DentistSchedule { dentistUid: string; days: Record<string, DayHours> }
+export interface DentistOption { uid: string; displayName: string; specialties: string[] }
 export interface Block {
   id: string
   date: string // YYYY-MM-DD

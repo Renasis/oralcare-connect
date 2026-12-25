@@ -1,4 +1,4 @@
-import { doc, getDoc, getDocs, collection, query, where, doc as docFn, setDoc, updateDoc } from "firebase/firestore"
+import { doc, getDoc, getDocs, collection, query, where, doc as docFn, setDoc, updateDoc, writeBatch } from "firebase/firestore"
 import { db } from "@/shared/firebase"
 import type { ScheduleRequest, ScheduleRequestInput } from "./types"
 import { isValidTime, isValidDate, startBeforeEnd, isHalfHourStep } from "@/features/schedules/types"
@@ -119,29 +119,32 @@ export async function approveScheduleRequest(
   reviewNote: string
 ): Promise<{ success: boolean; error?: { code: string; message: string } }> {
   try {
-    // Update request
-    await updateDoc(doc(db, "scheduleRequests", requestId), {
+    const requestSnap = await getDoc(doc(db, "scheduleRequests", requestId))
+    const requestData = requestSnap.data()
+    if (!requestData) {
+      return { success: false, error: { code: "validation/not-found", message: "Schedule request not found." } }
+    }
+
+    // Write request status and matching block atomically in one batch.
+    const batch = writeBatch(db)
+    batch.update(doc(db, "scheduleRequests", requestId), {
       status: "approved",
       reviewedBy: reviewerUid,
       reviewNote: reviewNote.trim() || "",
       updatedAt: new Date(),
     })
 
-    // Create matching block in one batch
-    const requestSnap = await getDoc(doc(db, "scheduleRequests", requestId))
-    const requestData = requestSnap.data()
-    if (requestData) {
-      await setDoc(doc(db, "blocks", crypto.randomUUID()), {
-        date: requestData.date,
-        start: requestData.start,
-        end: requestData.end,
-        dentistUid: requestData.dentistUid,
-        reason: `Schedule approved`,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      })
-    }
+    batch.set(doc(db, "blocks", crypto.randomUUID()), {
+      date: requestData.date,
+      start: requestData.start,
+      end: requestData.end,
+      dentistUid: requestData.dentistUid,
+      reason: `Schedule approved`,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
 
+    await batch.commit()
     return { success: true }
   } catch (err) {
     return {

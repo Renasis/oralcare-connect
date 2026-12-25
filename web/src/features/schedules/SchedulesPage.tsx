@@ -3,6 +3,7 @@ import { useAuth } from "@/shared/AuthProvider"
 import { useToast } from "@/shared/components/Toast"
 import { Button } from "@/shared/components/Button"
 import { Input } from "@/shared/components/Input"
+import { Select } from "@/shared/components/Select"
 import { FormField } from "@/shared/components/FormField"
 import { Dialog } from "@/shared/components/Dialog"
 import { Card } from "@/shared/components/Card"
@@ -13,16 +14,16 @@ import { StatusBadge } from "@/shared/components/StatusBadge"
 import {
   listDentistSchedules,
   saveDentistSchedule,
+  listDentists,
   listBlocks,
   createBlock,
   deleteBlock,
   validateBlockAgainstClinicHours,
 } from "./api"
 import { listScheduleRequests, approveScheduleRequest, declineScheduleRequest } from "@/features/schedule-requests/api"
-import type { Block, DentistSchedule } from "./types"
+import type { Block, DentistSchedule, DentistOption } from "./types"
 import type { ScheduleRequest } from "@/features/schedule-requests/types"
 import { DAY_KEYS } from "./types"
-import { listAccounts } from "@/features/accounts/api"
 
 const DAY_MAP: Record<string, string> = { "0": "Sun", "1": "Mon", "2": "Tue", "3": "Wed", "4": "Thu", "5": "Fri", "6": "Sat" }
 
@@ -40,20 +41,22 @@ export default function SchedulesPage() {
   const [reviewId, setReviewId] = useState<string | null>(null)
   const [reviewNote, setReviewNote] = useState("")
   const [saving, setSaving] = useState(false)
-  const [dentistUids, setDentistUids] = useState<string[]>([])
+  const [dentists, setDentists] = useState<DentistOption[]>([])
 
   const loadData = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const [scheduleResult, blocksResult, requestsResult] = await Promise.all([
+      const [scheduleResult, blocksResult, requestsResult, dentistsResult] = await Promise.all([
         listDentistSchedules(),
         listBlocks(),
         listScheduleRequests(),
+        listDentists(),
       ])
       setSchedules(scheduleResult)
       setBlocks(blocksResult)
       setRequests(requestsResult)
+      setDentists(dentistsResult)
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to load schedules."
       setError(message)
@@ -65,14 +68,6 @@ export default function SchedulesPage() {
   useEffect(() => {
     loadData()
   }, [loadData])
-
-  useEffect(() => {
-    listAccounts().then((result) => {
-      if (result.success) {
-        setDentistUids(result.data.filter((a) => a.role === "dentist").map((a) => a.uid))
-      }
-    })
-  }, [])
 
   const handleBlockSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -173,18 +168,19 @@ export default function SchedulesPage() {
 
       <Card title="Weekly hours per dentist">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {dentistUids.map((uid) => {
+          {dentists.map((dentist) => {
+            const uid = dentist.uid
             const schedule = schedules[uid]
             return (
               <div key={uid} className="border rounded-lg p-3 bg-surface">
-                <p className="text-sm font-medium text-text">{uid}</p>
+                <p className="text-sm font-medium text-text">{dentist.displayName}</p>
                 {DAY_KEYS.map((day) => {
                   const dh = schedule?.days[day]
                   return (
                     <div key={day} className="flex items-center gap-2 text-xs mb-1">
                       <span className="w-9">{DAY_MAP[day]}</span>
                       <Input
-                        aria-label={`${uid} ${day} start`}
+                        aria-label={`${dentist.displayName} ${day} start`}
                         value={dh?.start ?? ""}
                         placeholder="08:00"
                         onChange={(e) => {
@@ -201,7 +197,7 @@ export default function SchedulesPage() {
                         }}
                       />
                       <Input
-                        aria-label={`${uid} ${day} end`}
+                        aria-label={`${dentist.displayName} ${day} end`}
                         value={dh?.end ?? ""}
                         placeholder="17:00"
                         onChange={(e) => {
@@ -285,12 +281,11 @@ export default function SchedulesPage() {
                 required
               />
             </FormField>
-            <FormField label="Dentist UID (blank = whole clinic)">
-              <Input
-                id="block-dentist"
-                value={blockForm.dentistUid}
-                onChange={(e) => setBlockForm((f) => ({ ...f, dentistUid: e.target.value }))}
-              />
+            <FormField label="Dentist (blank = whole clinic)">
+              <Select id="block-dentist" value={blockForm.dentistUid} onChange={(e) => setBlockForm((f) => ({ ...f, dentistUid: e.target.value }))} options={[
+                { value: "", label: "Whole clinic" },
+                ...dentists.map((d) => ({ value: d.uid, label: d.displayName })),
+              ]} />
             </FormField>
             <FormField label="Reason" htmlFor="block-reason" required error={errors.reason}>
               <Input

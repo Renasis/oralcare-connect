@@ -36,6 +36,7 @@ export function Layout({ role, user, signOut }: LayoutProps) {
   const staffNavItems = [
     { path: "/appointments", label: "Appointments" },
     { path: "/queue", label: "Queue" },
+    { path: "/schedules", label: "Schedules & Blocks" },
   ] as const
 
   const dentistNavItems = [

@@ -211,9 +211,9 @@ export default function App() {
                   <Route
                     path="schedules"
                     element={
-                      <AdminGuard>
+                      <StaffAdminGuard>
                         <SchedulesPage />
-                      </AdminGuard>
+                      </StaffAdminGuard>
                     }
                   />
                   <Route

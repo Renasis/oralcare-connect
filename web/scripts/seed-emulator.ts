@@ -182,6 +182,34 @@ async function main() {
   const auth = getAuth()
   const db = getFirestore()
 
+  // ---- Full wipe: ensure each seed run starts from a clean state ----
+  // Deletes ALL auth users (not just seedAccounts) so leftover test-created
+  // accounts (e.g. test-patient@example.test from smoke tests) cannot leak
+  // into the next run when the emulator was not restarted in between.
+  let wipePageToken: string | undefined = undefined
+  for (;;) {
+    const listResult = await auth.listUsers(1000, wipePageToken)
+    for (const u of listResult.users) {
+      await auth.deleteUser(u.uid).catch(() => { /* ignore */ })
+      await db.doc(`users/${u.uid}`).delete().catch(() => { /* ignore */ })
+      await db.doc(`patients/${u.uid}`).delete().catch(() => { /* ignore */ })
+    }
+    wipePageToken = listResult.pageToken
+    if (!wipePageToken) break
+  }
+  console.log("Wiped all auth users.")
+
+  // Clear transactional collections so each seed run starts from identical data.
+  for (const coll of ["services", "patients", "blocks", "scheduleRequests", "dentists", "dentistSchedules"]) {
+    const snap = await db.collection(coll).get()
+    let count = 0
+    for (const d of snap.docs) {
+      await d.ref.delete()
+      count++
+    }
+    console.log(`Cleared collection: ${coll} (${count} docs)`)
+  }
+
   for (const account of seedAccounts) {
     // Delete existing user with same email (idempotent re-seed)
     try {
@@ -225,6 +253,78 @@ async function main() {
     console.log(
       `Seeded ${account.role} (${account.status}): ${account.email} / ${account.password} [uid: ${userRecord.uid}]`,
     )
+  }
+
+  // ---- T4 seed data ----
+  const dentist1 = await auth.getUserByEmail("dentist1@example.test")
+  const dentist2 = await auth.getUserByEmail("dentist2@example.test")
+
+  // Deterministic re-seed: clear stale dentist/schedule docs so every test:all run starts from identical data.
+  const currentDentistUids = new Set([dentist1.uid, dentist2.uid])
+  for (const coll of ["dentists", "dentistSchedules"]) {
+    const snap = await db.collection(coll).get()
+    for (const d of snap.docs) {
+      if (!currentDentistUids.has(d.id)) await d.ref.delete()
+    }
+  }
+  // Services
+  const serviceDocs: Record<string, {
+    name: string
+    durationMin: number
+    price: number
+    specialty: string
+    active: boolean
+  }> = {
+    "svc-consultation": { name: "Consultation", durationMin: 30, price: 5000, specialty: "General", active: true },
+    "svc-cleaning": { name: "Cleaning", durationMin: 60, price: 8000, specialty: "General", active: true },
+    "svc-braces": { name: "Braces adjustment", durationMin: 30, price: 12000, specialty: "Orthodontics", active: true },
+  }
+  for (const [id, data] of Object.entries(serviceDocs)) {
+    await db.doc(`services/${id}`).set({
+      ...data,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
+  }
+
+  // Clinic settings
+  await db.doc("clinic/settings").set({
+    name: "OralCare Connect Clinic",
+    address: "123 Smile Lane, Makati",
+    phone: "+63-912-345-6789",
+    email: "clinic@oralcare.test",
+    openDays: [1, 2, 3, 4, 5, 6],
+    openTime: "08:00",
+    closeTime: "17:00",
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  })
+  // Deterministic re-seed: clear transactional T4 collections so every test:all run starts from identical data.
+  for (const coll of ["blocks", "scheduleRequests"]) {
+    const snap = await db.collection(coll).get()
+    for (const d of snap.docs) await d.ref.delete()
+  }
+
+  // Dentist specialties + weekly schedules
+  const weeklyDays: Record<string, { start: string; end: string }> = {}
+  for (const d of ["1", "2", "3", "4", "5", "6"]) {
+    weeklyDays[d] = { start: "08:00", end: "17:00" }
+  }
+
+  const dentistSpecs: Array<{ user: { uid: string }; specialties: string[] }> = [
+    { user: dentist1, specialties: ["General"] },
+    { user: dentist2, specialties: ["Orthodontics"] },
+  ]
+  for (const { user, specialties } of dentistSpecs) {
+    await db.doc(`dentists/${user.uid}`).set({
+      displayName: specialties[0] === "General" ? "Dr. Dan Dentist" : "Dr. Dara Dentist",
+      specialties,
+      active: true,
+    })
+    await db.doc(`dentistSchedules/${user.uid}`).set({
+      dentistUid: user.uid,
+      days: weeklyDays,
+    })
   }
 
   console.log("Seed complete.")
