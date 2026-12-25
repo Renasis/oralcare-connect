@@ -224,6 +224,22 @@ test("dentist-specific block only affects that dentist", () => {
       assert.strictEqual(atTen!.available, true)
       assert.strictEqual(atTen!.reason, null)
     })
+
+    test("whole day booked → every candidate slot is unavailable with reason 'taken'", () => {
+      // Dentist covers the full clinic window; every candidate 08:00-16:30 is taken.
+      const fullSchedule: DentistSchedule = {
+        ...SCHEDULE,
+        days: { "4": { start: "08:00", end: "17:00" } },
+      }
+      const slots = getSlots(NOW_DATE, DENTIST_UID, 30, input({ schedule: fullSchedule }))
+      const allTimes = slots.map((s) => s.time)
+      const booked = getSlots(NOW_DATE, DENTIST_UID, 30, input({ schedule: fullSchedule, takenSlotTimes: allTimes }))
+      assert.ok(booked.length > 0)
+      for (const s of booked) {
+        assert.strictEqual(s.available, false)
+        assert.strictEqual(s.reason, "taken")
+      }
+    })
   })
 
   describe("service duration boundaries", () => {
@@ -271,6 +287,20 @@ test("dentist-specific block only affects that dentist", () => {
       assert.ok(atThreeThirty)
       assert.strictEqual(atThreeThirty!.available, false)
       assert.strictEqual(atThreeThirty!.reason, "off-duty")
+    })
+
+    test("service duration longer than the clinic window makes every candidate unavailable with reason 'closed'", () => {
+      // Clinic window 08:00-17:00 = 540 min; a 600-min service cannot fit anywhere.
+      const fullSchedule: DentistSchedule = {
+        ...SCHEDULE,
+        days: { "4": { start: "08:00", end: "17:00" } },
+      }
+      const slots = getSlots(NOW_DATE, DENTIST_UID, 600, input({ schedule: fullSchedule }))
+      assert.ok(slots.length > 0)
+      for (const s of slots) {
+        assert.strictEqual(s.available, false)
+        assert.strictEqual(s.reason, "closed")
+      }
     })
   })
 
@@ -333,6 +363,16 @@ test("dentist-specific block only affects that dentist", () => {
 
     test("negative duration returns empty result", () => {
       const slots = getSlots(NOW_DATE, DENTIST_UID, -30, input())
+      assert.strictEqual(slots.length, 0)
+    })
+
+    test("clinic closeTime before or equal to openTime returns no slots", () => {
+      const clinic: ClinicSettings = {
+        ...CLINIC,
+        openTime: "17:00",
+        closeTime: "08:00",
+      }
+      const slots = getSlots(NOW_DATE, DENTIST_UID, 30, input({ clinic }))
       assert.strictEqual(slots.length, 0)
     })
   })
